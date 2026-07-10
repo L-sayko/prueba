@@ -1,0 +1,254 @@
+2026-06-25 11:20:10,282 [INFO] package: mysql.connector.plugins
+2026-06-25 11:20:10,283 [INFO] plugin_name: mysql_native_password
+2026-06-25 11:20:10,286 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 11:30:35,245 [INFO] package: mysql.connector.plugins
+2026-06-25 11:30:35,246 [INFO] plugin_name: mysql_native_password
+2026-06-25 11:30:35,249 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 11:30:57,678 [INFO] package: mysql.connector.plugins
+2026-06-25 11:30:57,679 [INFO] plugin_name: mysql_native_password
+2026-06-25 11:30:57,680 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 11:33:43,703 [INFO] package: mysql.connector.plugins
+2026-06-25 11:33:43,706 [INFO] plugin_name: mysql_native_password
+2026-06-25 11:33:43,709 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 18:45:30,068 [INFO] package: mysql.connector.plugins
+2026-06-25 18:45:30,090 [INFO] plugin_name: mysql_native_password
+2026-06-25 18:45:30,123 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 18:59:33,507 [INFO] package: mysql.connector.plugins
+2026-06-25 18:59:33,508 [INFO] plugin_name: mysql_native_password
+2026-06-25 18:59:33,513 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 19:24:04,859 [INFO] package: mysql.connector.plugins
+2026-06-25 19:24:04,868 [INFO] plugin_name: mysql_native_password
+2026-06-25 19:24:04,881 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 19:28:25,453 [INFO] package: mysql.connector.plugins
+2026-06-25 19:28:25,456 [INFO] plugin_name: mysql_native_password
+2026-06-25 19:28:25,463 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 19:40:19,637 [INFO] package: mysql.connector.plugins
+2026-06-25 19:40:19,641 [INFO] plugin_name: mysql_native_password
+2026-06-25 19:40:19,648 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-25 19:51:54,915 [INFO] package: mysql.connector.plugins
+2026-06-25 19:51:54,918 [INFO] plugin_name: mysql_native_password
+2026-06-25 19:51:54,926 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 08:53:19,122 [INFO] package: mysql.connector.plugins
+2026-06-26 08:53:19,127 [INFO] plugin_name: mysql_native_password
+2026-06-26 08:53:19,135 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 09:28:57,433 [INFO] package: mysql.connector.plugins
+2026-06-26 09:28:57,436 [INFO] plugin_name: mysql_native_password
+2026-06-26 09:28:57,442 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 10:09:27,802 [INFO] package: mysql.connector.plugins
+2026-06-26 10:09:27,827 [INFO] plugin_name: mysql_native_password
+2026-06-26 10:09:27,843 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 10:44:51,777 [INFO] package: mysql.connector.plugins
+2026-06-26 10:44:51,780 [INFO] plugin_name: mysql_native_password
+2026-06-26 10:44:51,785 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 11:20:55,068 [INFO] package: mysql.connector.plugins
+2026-06-26 11:20:55,076 [INFO] plugin_name: mysql_native_password
+2026-06-26 11:20:55,082 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 11:22:50,199 [INFO] package: mysql.connector.plugins
+2026-06-26 11:22:50,200 [INFO] plugin_name: mysql_native_password
+2026-06-26 11:22:50,204 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-26 11:26:11,886 [INFO] package: mysql.connector.plugins
+2026-06-26 11:26:11,888 [INFO] plugin_name: mysql_native_password
+2026-06-26 11:26:11,891 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 07:45:21,530 [INFO] package: mysql.connector.plugins
+2026-06-29 07:45:21,538 [INFO] plugin_name: mysql_native_password
+2026-06-29 07:45:21,542 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 07:52:37,752 [INFO] package: mysql.connector.plugins
+2026-06-29 07:52:37,759 [INFO] plugin_name: mysql_native_password
+2026-06-29 07:52:37,777 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 08:05:33,292 [INFO] package: mysql.connector.plugins
+2026-06-29 08:05:33,303 [INFO] plugin_name: mysql_native_password
+2026-06-29 08:05:33,320 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 08:06:45,253 [INFO] package: mysql.connector.plugins
+2026-06-29 08:06:45,306 [INFO] plugin_name: mysql_native_password
+2026-06-29 08:06:45,392 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 08:08:11,581 [INFO] package: mysql.connector.plugins
+2026-06-29 08:08:11,592 [INFO] plugin_name: mysql_native_password
+2026-06-29 08:08:11,635 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 08:17:02,051 [INFO] package: mysql.connector.plugins
+2026-06-29 08:17:02,055 [INFO] plugin_name: mysql_native_password
+2026-06-29 08:17:02,073 [INFO] AUTHENTICATION_PLUGIN_CLASS: MySQLNativePasswordAuthPlugin
+2026-06-29 21:32:26,214 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:32:30,995 [INFO] Conexión SQLite cerrada.
+2026-06-29 21:33:37,222 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:33:54,622 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:33:54,653 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:34:10,009 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:34:10,029 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:34:12,862 [INFO] Conexión SQLite cerrada.
+2026-06-29 21:44:08,266 [INFO] Conexión SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 21:46:04,841 [INFO] Conexión SQLite cerrada.
+2026-06-29 22:03:35,342 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 22:03:35,343 [ERROR] Error en obtener_todos: near "table": syntax error
+2026-06-29 22:03:35,344 [INFO] Conexion SQLite cerrada.
+2026-06-29 22:03:50,171 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 22:03:50,173 [INFO] Conexion SQLite cerrada.
+2026-06-29 22:03:58,873 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 22:03:58,874 [INFO] Conexion SQLite cerrada.
+2026-06-29 22:04:12,301 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 22:04:12,303 [INFO] Conexion SQLite cerrada.
+2026-06-29 22:19:49,412 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-29 22:20:03,913 [INFO] Conexion SQLite cerrada.
+2026-06-30 07:11:27,353 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:12:22,460 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:12:22,484 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:22,584 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:22,703 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:24,614 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:24,673 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:28,460 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:28,517 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:32,802 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:32,852 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:47,963 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:15:48,020 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:22:45,763 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:22:45,804 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:05,672 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:08,945 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:11,045 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:13,134 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:16,061 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:18,157 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:20,259 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:22,365 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:33,908 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:36,014 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:39,543 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:42,660 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:46,680 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:23:48,790 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:19,827 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:21,800 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:23,807 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:26,839 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:30,709 [INFO] Conexion SQLite cerrada.
+2026-06-30 07:24:48,677 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:56,746 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:24:58,917 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:01,010 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:26,754 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:26,817 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:33,196 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:33,241 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:38,658 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:38,702 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:40,746 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:40,789 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:25:46,038 [INFO] Conexion SQLite cerrada.
+2026-06-30 07:42:36,819 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 07:42:50,333 [INFO] Conexion SQLite cerrada.
+2026-06-30 08:39:57,331 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 08:39:57,333 [INFO] Conexion SQLite cerrada.
+2026-06-30 08:40:49,713 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 08:40:49,716 [INFO] Conexion SQLite cerrada.
+2026-06-30 08:41:40,778 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-06-30 08:49:53,917 [INFO] Conexion SQLite cerrada.
+2026-06-30 10:03:29,898 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-01 22:00:58,194 [INFO] Conexion SQLite cerrada.
+2026-07-02 07:24:46,886 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 07:33:52,887 [INFO] Conexion SQLite cerrada.
+2026-07-02 08:45:37,074 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 08:45:50,010 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 08:45:52,646 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 08:45:57,979 [INFO] Conexion SQLite cerrada.
+2026-07-02 11:36:21,441 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:38:48,447 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:38:50,447 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:39:02,602 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:39:04,190 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:39:20,672 [INFO] Conexion SQLite cerrada.
+2026-07-02 11:39:49,171 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:40:42,850 [INFO] Conexion SQLite cerrada.
+2026-07-02 11:40:55,161 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:02,312 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:06,801 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:08,405 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:10,308 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:13,445 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:17,803 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-02 11:41:32,490 [INFO] Conexion SQLite cerrada.
+2026-07-05 20:44:29,068 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:45:12,656 [INFO] Conexion SQLite cerrada.
+2026-07-05 20:51:16,955 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:51:16,960 [INFO] Conexion SQLite cerrada.
+2026-07-05 20:52:01,963 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:52:01,965 [INFO] Conexion SQLite cerrada.
+2026-07-05 20:52:53,101 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:00,578 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:02,050 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:07,213 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:07,345 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:25,870 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:28,523 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 20:53:31,241 [INFO] Conexion SQLite cerrada.
+2026-07-05 21:04:06,171 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:04:24,976 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:04:25,082 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:04:42,762 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:04:42,853 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:06:20,237 [INFO] Conexion SQLite cerrada.
+2026-07-05 21:11:15,546 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:11:33,011 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:11:43,383 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:11:43,497 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:11:54,387 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:11:54,494 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:12:01,619 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:12:01,713 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-05 21:13:30,913 [INFO] Conexion SQLite cerrada.
+2026-07-06 08:06:29,909 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:35,488 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:35,584 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:39,456 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:39,560 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:44,787 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:44,872 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:48,491 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:06:48,568 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:34,862 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:34,951 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:37,541 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:37,630 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:39,548 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:39,638 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:44,712 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:44,801 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:49,816 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:49,899 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:51,841 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:07:51,925 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 08:08:08,387 [INFO] Conexion SQLite cerrada.
+2026-07-06 10:40:02,305 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:40:05,228 [INFO] Conexion SQLite cerrada.
+2026-07-06 10:40:27,248 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:42:13,019 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:42:13,119 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:42:18,366 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:42:18,487 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:48:51,424 [INFO] Conexion SQLite cerrada.
+2026-07-06 10:53:07,784 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:53:28,035 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-06 10:53:28,126 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 07:13:35,880 [INFO] Conexion SQLite cerrada.
+2026-07-07 08:00:06,622 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:02:07,557 [INFO] Conexion SQLite cerrada.
+2026-07-07 08:02:49,191 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:02:54,223 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:02:54,343 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:02:56,818 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:02:56,935 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:09:10,345 [INFO] Conexion SQLite cerrada.
+2026-07-07 08:41:07,095 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 08:43:26,652 [INFO] Conexion SQLite cerrada.
+2026-07-07 21:45:55,675 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-07 21:47:03,174 [INFO] Conexion SQLite cerrada.
+2026-07-08 07:11:36,782 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 07:15:18,439 [INFO] Conexion SQLite cerrada.
+2026-07-08 08:06:17,495 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:07:10,365 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:07:10,508 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:09:40,691 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:09:40,934 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:09:42,598 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:09:42,796 [INFO] Conexion SQLite establecida en C:\Users\MINEDUCYT\Desktop\Island\control_asistencia.db
+2026-07-08 08:18:15,245 [INFO] Conexion SQLite cerrada.
