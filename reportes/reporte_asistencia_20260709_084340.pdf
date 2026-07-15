@@ -1,0 +1,64 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Length 1242 >>
+stream
+BT /F2 14 Tf 34 565 Td (Island - Reporte completo de asistencia) Tj ET
+BT /F1 8 Tf 34 548 Td (Island | Generado: 09/07/2026 08:43    Pag) Tj ET
+BT /F2 8 Tf 34 516 Td (Fecha) Tj ET
+BT /F2 8 Tf 90 516 Td (Hora) Tj ET
+BT /F2 8 Tf 128 516 Td (Codigo) Tj ET
+BT /F2 8 Tf 184 516 Td (Nombre) Tj ET
+BT /F2 8 Tf 334 516 Td (Secc.) Tj ET
+BT /F2 8 Tf 378 516 Td (Correo) Tj ET
+BT /F2 8 Tf 528 516 Td (Mov.) Tj ET
+BT /F2 8 Tf 576 516 Td (Estado) Tj ET
+BT /F2 8 Tf 630 516 Td (Alerta) Tj ET
+BT /F1 7 Tf 34 498 Td (08/07/2026) Tj ET
+BT /F1 7 Tf 90 498 Td (08:42) Tj ET
+BT /F1 7 Tf 128 498 Td (2296438) Tj ET
+BT /F1 7 Tf 184 498 Td (Oscar Alejandro Cienfueg) Tj ET
+BT /F1 7 Tf 334 498 Td (DS3A) Tj ET
+BT /F1 7 Tf 378 498 Td (2296438@clases.edu.sv) Tj ET
+BT /F1 7 Tf 528 498 Td (SALIO) Tj ET
+BT /F1 7 Tf 576 498 Td (FUERA) Tj ET
+BT /F1 7 Tf 630 498 Td (SALIDA TEMPRANA) Tj ET
+BT /F1 7 Tf 34 482 Td (08/07/2026) Tj ET
+BT /F1 7 Tf 90 482 Td (08:42) Tj ET
+BT /F1 7 Tf 128 482 Td (2296438) Tj ET
+BT /F1 7 Tf 184 482 Td (Oscar Alejandro Cienfueg) Tj ET
+BT /F1 7 Tf 334 482 Td (DS3A) Tj ET
+BT /F1 7 Tf 378 482 Td (2296438@clases.edu.sv) Tj ET
+BT /F1 7 Tf 528 482 Td (ENTRO) Tj ET
+BT /F1 7 Tf 576 482 Td (DENTRO) Tj ET
+BT /F1 7 Tf 630 482 Td (ENTRADA TARDIA) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 2 0 R /F2 3 0 R >> >> /Contents 5 0 R >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000128 00000 n 
+0000000203 00000 n 
+0000000260 00000 n 
+0000001553 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1689
+%%EOF

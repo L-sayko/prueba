@@ -146,26 +146,39 @@ class AsistenciaRepository:
         query += " ORDER BY codigo_seccion, apellido, nombre"
         return self._db.obtener_todos(query, tuple(params))
 
+    def obtener_secciones(self, incluir_inactivas: bool = False) -> list[dict]:
+        query = """
+            SELECT codigo_seccion, nombre, activo, fecha_registro
+            FROM secciones
+        """
+        if not incluir_inactivas:
+            query += " WHERE activo = 1"
+        query += " ORDER BY codigo_seccion"
+        return self._db.obtener_todos(query)
+
     # ─────────────────────────────────────────────────────────
     # ASISTENCIA
     # ─────────────────────────────────────────────────────────
 
-    def determinar_tipo_evento(self, id_estudiante: str) -> str | None:
+    def determinar_tipo_evento(self, id_estudiante: str) -> str:
+        """Determina si el siguiente movimiento del dia es INGRESO o SALIDA.
+
+        El sistema ya no limita a un solo par de entrada/salida por dia: los
+        registros se alternan indefinidamente (1ro entrada, 2do salida, 3ro
+        entrada, 4to salida, ...) segun cual fue el ultimo evento registrado.
+        """
         query = """
             SELECT tipo_evento
             FROM asistencia
             WHERE id_estudiante = ?
               AND fecha = ?
-            ORDER BY id_asistencia ASC
+            ORDER BY id_asistencia DESC
+            LIMIT 1
         """
-        movimientos = self._db.obtener_todos(query, (id_estudiante, date.today().isoformat()))
-
-        tipos = [mov["tipo_evento"] for mov in movimientos]
-        if "INGRESO" not in tipos:
+        ultimo = self._db.obtener_uno(query, (id_estudiante, date.today().isoformat()))
+        if ultimo is None or ultimo["tipo_evento"] == "SALIDA":
             return "INGRESO"
-        if "SALIDA" not in tipos:
-            return "SALIDA"
-        return None
+        return "SALIDA"
 
     def obtener_estado_estudiante_hoy(self, id_estudiante: str) -> str:
         query = """
@@ -181,20 +194,47 @@ class AsistenciaRepository:
             return "FUERA"
         return "DENTRO"
 
-    def registrar_movimiento(self, id_estudiante: str) -> dict | None:
+    # Tipos de alerta que requieren un permiso autorizado antes de registrarse.
+    ALERTAS_QUE_REQUIEREN_PERMISO = ("ENTRADA TARDIA", "SALIDA TEMPRANA")
+
+    def registrar_movimiento(self, id_estudiante: str, usuario_actual: str = "") -> dict | None:
         ahora = datetime.now()
         tipo_evento = self.determinar_tipo_evento(id_estudiante)
-        if tipo_evento is None:
-            return {
-                "bloqueado": True,
-                "id_estudiante": id_estudiante,
-                "estado_actual": self.obtener_estado_estudiante_hoy(id_estudiante),
-                "mensaje": "Este estudiante ya registró su entrada y salida de hoy.",
-            }
 
         fecha = ahora.date().isoformat()
         hora = ahora.strftime("%H:%M:%S")
         turno, estado_alerta, detalle_alerta = self._evaluar_alerta(tipo_evento, ahora.time())
+
+        permiso_aplicado = None
+        permiso_evidencia = "NO APLICA"
+        permiso_estado = ""
+        if estado_alerta in self.ALERTAS_QUE_REQUIEREN_PERMISO:
+            permiso = self.obtener_permiso_del_dia(id_estudiante, fecha, tipo_evento)
+
+            if permiso is None:
+                permiso = self.crear_solicitud_permiso(
+                    id_estudiante, fecha, tipo_evento, detalle_alerta, usuario_actual
+                )
+            if permiso is not None:
+                permiso_estado = str(permiso.get("estado") or "")
+                hora_permiso = str(permiso.get("hora_permiso") or "").strip()
+                hora_texto = f" {hora_permiso}" if hora_permiso else ""
+                if permiso_estado == "APROBADO":
+                    permiso_aplicado = permiso
+                    detalle_alerta = f"{detalle_alerta} | CON PERMISO{hora_texto} ({permiso.get('autorizado_por') or 'coordinación'})"
+                    permiso_evidencia = f"CON PERMISO{hora_texto}".strip()
+                elif permiso_estado == "PENDIENTE":
+                    detalle_alerta = f"{detalle_alerta} | SIN PERMISO (pendiente{hora_texto})"
+                    permiso_evidencia = "SIN PERMISO"
+                elif permiso_estado == "RECHAZADO":
+                    detalle_alerta = f"{detalle_alerta} | SIN PERMISO (rechazado{hora_texto})"
+                    permiso_evidencia = "SIN PERMISO"
+                else:
+                    detalle_alerta = f"{detalle_alerta} | SIN PERMISO"
+                    permiso_evidencia = "SIN PERMISO"
+            else:
+                detalle_alerta = f"{detalle_alerta} | SIN PERMISO"
+                permiso_evidencia = "SIN PERMISO"
 
         query = """
             INSERT INTO asistencia (
@@ -216,6 +256,9 @@ class AsistenciaRepository:
         if not exito:
             return None
 
+        if permiso_aplicado is not None:
+            self.marcar_permiso_aplicado(permiso_aplicado["id_permiso"])
+
         return {
             "id_estudiante": id_estudiante,
             "fecha": ahora.strftime("%d/%m/%Y"),
@@ -224,6 +267,8 @@ class AsistenciaRepository:
             "turno": turno,
             "estado_alerta": estado_alerta,
             "detalle_alerta": detalle_alerta,
+            "permiso_evidencia": permiso_evidencia,
+            "permiso_estado": permiso_estado,
             "estado_actual": "DENTRO" if tipo_evento == "INGRESO" else "FUERA",
         }
 
@@ -233,6 +278,7 @@ class AsistenciaRepository:
                 a.id_asistencia,
                 e.nombre || ' ' || e.apellido AS nombre_completo,
                 e.codigo_seccion,
+                e.correo_encargado,
                 a.fecha,
                 a.hora,
                 a.tipo_evento,
@@ -257,6 +303,7 @@ class AsistenciaRepository:
                 a.id_estudiante,
                 e.nombre || ' ' || e.apellido AS nombre_completo,
                 e.codigo_seccion,
+                e.correo_encargado,
                 a.fecha,
                 a.hora,
                 a.tipo_evento,
@@ -280,6 +327,7 @@ class AsistenciaRepository:
                 a.id_estudiante,
                 e.nombre || ' ' || e.apellido AS nombre_completo,
                 e.codigo_seccion,
+                e.correo_encargado,
                 a.fecha,
                 a.hora,
                 a.tipo_evento,
@@ -428,6 +476,242 @@ class AsistenciaRepository:
             "secciones": secciones,
             "asistencia_por_seccion": asistencia_por_seccion,
         }
+
+    # ─────────────────────────────────────────────────────────
+    # PERMISOS (entrada tardía / salida antes de horario)
+    # ─────────────────────────────────────────────────────────
+
+    def obtener_permiso_del_dia(self, id_estudiante: str, fecha: str, tipo_evento: str) -> dict | None:
+        """Devuelve el permiso más reciente (no aplicado aún) para ese estudiante/día/tipo."""
+        query = """
+            SELECT *
+            FROM permisos
+            WHERE id_estudiante = ?
+              AND fecha = ?
+              AND tipo_evento = ?
+              AND aplicado = 0
+            ORDER BY id_permiso DESC
+            LIMIT 1
+        """
+        return self._db.obtener_uno(query, (id_estudiante, fecha, tipo_evento))
+
+    def crear_solicitud_permiso(
+        self,
+        id_estudiante: str,
+        fecha: str,
+        tipo_evento: str,
+        motivo: str = "",
+        solicitado_por: str = "",
+        observacion: str = "",
+        hora_permiso: str = "",
+    ) -> dict | None:
+        query = """
+            INSERT INTO permisos (
+                id_estudiante, fecha, tipo_evento, motivo, observacion, hora_permiso, estado, solicitado_por
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'PENDIENTE', ?)
+        """
+        exito = self._db.ejecutar_query(
+            query, (id_estudiante, fecha, tipo_evento, motivo, observacion, hora_permiso, solicitado_por)
+        )
+        if not exito:
+            return None
+        return self.obtener_permiso_del_dia(id_estudiante, fecha, tipo_evento)
+
+    def solicitar_permiso_manual(
+        self,
+        id_estudiante: str,
+        fecha: str,
+        tipo_evento: str,
+        motivo: str,
+        solicitado_por: str = "",
+    ) -> bool:
+        """Permite crear una solicitud de permiso de forma anticipada (antes del escaneo)."""
+        existente = self.obtener_permiso_del_dia(id_estudiante, fecha, tipo_evento)
+        if existente is not None and existente["estado"] == "PENDIENTE":
+            return False
+        return (
+            self.crear_solicitud_permiso(id_estudiante, fecha, tipo_evento, motivo, solicitado_por)
+            is not None
+        )
+
+    def otorgar_permiso_seccion(
+        self,
+        codigo_seccion: str,
+        fecha: str,
+        tipo_evento: str,
+        motivo: str = "",
+        solicitado_por: str = "",
+        hora_permiso: str = "",
+    ) -> int:
+        """Crea una solicitud de permiso para todos los estudiantes activos de una sección."""
+        estudiantes = self.obtener_estudiantes(codigo_seccion=codigo_seccion, incluir_inactivos=False)
+        creados = 0
+        for estudiante in estudiantes:
+            existente = self._db.obtener_uno(
+                """
+                SELECT id_permiso
+                FROM permisos
+                WHERE id_estudiante = ?
+                  AND fecha = ?
+                  AND tipo_evento = ?
+                LIMIT 1
+                """,
+                (estudiante["id_estudiante"], fecha, tipo_evento),
+            )
+            if existente is not None:
+                continue
+            if self.crear_solicitud_permiso(
+                estudiante["id_estudiante"],
+                fecha,
+                tipo_evento,
+                motivo,
+                solicitado_por,
+                "",
+                hora_permiso,
+            ) is not None:
+                creados += 1
+        return creados
+
+    def resolver_permiso(
+        self,
+        id_permiso: int,
+        estado: str,
+        autorizado_por: str = "",
+        observacion: str = "",
+        hora_permiso: str = "",
+    ) -> bool:
+        if estado not in ("APROBADO", "RECHAZADO"):
+            return False
+
+        permiso = self._db.obtener_uno(
+            "SELECT id_estudiante, fecha, tipo_evento, hora_permiso FROM permisos WHERE id_permiso = ?",
+            (id_permiso,),
+        )
+        if permiso is None:
+            return False
+
+        query = """
+            UPDATE permisos
+            SET estado = ?,
+                autorizado_por = ?,
+                observacion = COALESCE(NULLIF(?, ''), observacion),
+                hora_permiso = COALESCE(NULLIF(?, ''), hora_permiso),
+                fecha_resolucion = datetime('now', 'localtime')
+            WHERE id_permiso = ?
+        """
+        exito = self._db.ejecutar_query(query, (estado, autorizado_por, observacion, hora_permiso, id_permiso))
+        if not exito:
+            return False
+
+        self._actualizar_evidencia_permiso_en_asistencia(
+            str(permiso["id_estudiante"]),
+            str(permiso["fecha"]),
+            str(permiso["tipo_evento"]),
+            estado,
+            autorizado_por,
+            str(hora_permiso or permiso.get("hora_permiso") or ""),
+        )
+        return True
+
+    def marcar_permiso_aplicado(self, id_permiso: int) -> bool:
+        query = "UPDATE permisos SET aplicado = 1 WHERE id_permiso = ?"
+        return self._db.ejecutar_query(query, (id_permiso,))
+
+    def _actualizar_evidencia_permiso_en_asistencia(
+        self,
+        id_estudiante: str,
+        fecha: str,
+        tipo_evento: str,
+        estado_permiso: str,
+        autorizado_por: str = "",
+        hora_permiso: str = "",
+    ) -> None:
+        filas = self._db.obtener_todos(
+            """
+            SELECT id_asistencia, detalle_alerta
+            FROM asistencia
+            WHERE id_estudiante = ?
+              AND fecha = ?
+              AND tipo_evento = ?
+            ORDER BY id_asistencia DESC
+            """,
+            (id_estudiante, fecha, tipo_evento),
+        )
+        if not filas:
+            return
+
+        hora_texto = f" {hora_permiso.strip()}" if hora_permiso.strip() else ""
+        if estado_permiso == "APROBADO":
+            evidencia = f"CON PERMISO{hora_texto} ({autorizado_por or 'coordinación'})"
+        else:
+            evidencia = f"SIN PERMISO (rechazado{hora_texto})"
+
+        for fila in filas:
+            detalle_actual = str(fila.get("detalle_alerta") or "").strip()
+            base = detalle_actual.split("|", 1)[0].strip() if "|" in detalle_actual else detalle_actual
+            nuevo_detalle = f"{base} | {evidencia}" if base else evidencia
+            self._db.ejecutar_query(
+                "UPDATE asistencia SET detalle_alerta = ? WHERE id_asistencia = ?",
+                (nuevo_detalle, fila["id_asistencia"]),
+            )
+
+    def obtener_permisos_pendientes(self) -> list[dict]:
+        query = """
+            SELECT * FROM v_permisos
+            WHERE estado = 'PENDIENTE'
+            ORDER BY fecha_solicitud ASC
+        """
+        return self._db.obtener_todos(query)
+
+    def obtener_historial_permisos(self, limite: int = 200) -> list[dict]:
+        query = "SELECT * FROM v_permisos ORDER BY fecha_solicitud DESC LIMIT ?"
+        return self._db.obtener_todos(query, (limite,))
+
+    def contar_permisos_pendientes(self) -> int:
+        resultado = self._db.obtener_uno(
+            "SELECT COUNT(*) AS total FROM permisos WHERE estado = 'PENDIENTE'"
+        ) or {}
+        return int(resultado.get("total") or 0)
+
+    # ─────────────────────────────────────────────────────────
+    # USUARIOS (control de acceso: administrador / profesor-coordinador)
+    # ─────────────────────────────────────────────────────────
+
+    def verificar_credenciales(self, usuario: str, password: str) -> dict | None:
+        query = """
+            SELECT id_usuario, usuario, nombre_completo, rol
+            FROM usuarios
+            WHERE usuario = ?
+              AND password = ?
+              AND activo = 1
+        """
+        return self._db.obtener_uno(query, (usuario.strip(), password))
+
+    def obtener_usuarios(self) -> list[dict]:
+        query = """
+            SELECT id_usuario, usuario, nombre_completo, rol, activo, fecha_registro
+            FROM usuarios
+            ORDER BY rol, usuario
+        """
+        return self._db.obtener_todos(query)
+
+    def crear_usuario(
+        self, usuario: str, password: str, nombre_completo: str, rol: str
+    ) -> bool:
+        if rol not in ("ADMIN", "PROFESOR"):
+            rol = "PROFESOR"
+        query = """
+            INSERT INTO usuarios (usuario, password, nombre_completo, rol)
+            VALUES (?, ?, ?, ?)
+        """
+        return self._db.ejecutar_query(
+            query, (usuario.strip().lower(), password.strip(), nombre_completo.strip(), rol)
+        )
+
+    def eliminar_usuario(self, id_usuario: int) -> bool:
+        query = "UPDATE usuarios SET activo = 0 WHERE id_usuario = ?"
+        return self._db.ejecutar_query(query, (id_usuario,))
 
     @staticmethod
     def _formatear_fecha(fecha: str) -> str:

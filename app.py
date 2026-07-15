@@ -6,17 +6,22 @@ Construida con Tkinter + ttk y conectada a SQLite.
 """
 
 import csv
+import logging
 import math
 import os
 import smtplib
+import ssl
 import threading
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.message import EmailMessage
+from pathlib import Path
 from tkinter import filedialog, ttk
 
 from db_connection import DatabaseManager
 from repository import AsistenciaRepository
+
+logger = logging.getLogger("island.correo")
 
 
 COLORES = {
@@ -48,8 +53,10 @@ FUENTES = {
 
 SECCIONES = ("DS1A", "DS2A", "DS3A")
 TODAS = "TODAS"
-LOGIN_USUARIO = "admin"
-LOGIN_PASSWORD = "admin123"
+NOMBRE_SISTEMA = "Island"
+BASE_DIR = Path(__file__).resolve().parent
+REPORTES_DIR = BASE_DIR / "reportes"
+CORREO_CONFIG_PATH = BASE_DIR / "correo_island.env"
 
 
 class ControlAsistenciaApp(tk.Tk):
@@ -58,8 +65,10 @@ class ControlAsistenciaApp(tk.Tk):
     def __init__(self):
         super().__init__()
 
-        self._db = None
-        self._repo = None
+        self._db = DatabaseManager()
+        self._repo = AsistenciaRepository(self._db)
+        self._usuario_actual = None
+        self._rol_actual = None
         self._modo_estudiante = "crear"
         self._codigo_estudiante_original = None
         self._qr_scan_thread = None
@@ -71,6 +80,7 @@ class ControlAsistenciaApp(tk.Tk):
         self._qr_preview_image = None
         self._qr_preview_error = False
         self._config_correo = self._cargar_config_correo()
+        REPORTES_DIR.mkdir(parents=True, exist_ok=True)
 
         self.title("Login - Sistema de Asistencia")
         self.geometry("1250x780")
@@ -254,7 +264,12 @@ class ControlAsistenciaApp(tk.Tk):
         usuario = self._var_login_usuario.get().strip()
         password = self._var_login_password.get().strip()
 
-        if usuario == LOGIN_USUARIO and password == LOGIN_PASSWORD:
+        cuenta = self._repo.verificar_credenciales(usuario, password) if usuario and password else None
+
+        if cuenta is not None:
+            self._usuario_actual = cuenta["usuario"]
+            self._rol_actual = cuenta["rol"]
+            self._nombre_usuario_actual = cuenta.get("nombre_completo") or cuenta["usuario"]
             self._iniciar_sistema()
             return
 
@@ -269,8 +284,6 @@ class ControlAsistenciaApp(tk.Tk):
         for widget in self.winfo_children():
             widget.destroy()
 
-        self._db = DatabaseManager()
-        self._repo = AsistenciaRepository(self._db)
         self._busqueda_estudiantes = tk.StringVar()
         self._busqueda_estadisticas = tk.StringVar()
         self._filtro_reporte_seccion = tk.StringVar(value=TODAS)
@@ -288,6 +301,7 @@ class ControlAsistenciaApp(tk.Tk):
         self._actualizar_estadisticas_basicas()
         self._actualizar_tabla_estadisticas()
         self._actualizar_tabla_registros()
+        self._actualizar_permisos_rapidos()
         self._tick_reloj()
         self.after(500, self._iniciar_escaneo_qr_embebido)
 
@@ -303,17 +317,72 @@ class ControlAsistenciaApp(tk.Tk):
         self._tab_asistencia = tk.Frame(self._notebook, bg=COLORES["fondo"])
         self._tab_estudiantes = tk.Frame(self._notebook, bg=COLORES["fondo"])
         self._tab_estadisticas = tk.Frame(self._notebook, bg=COLORES["fondo"])
+        self._tab_permisos = tk.Frame(self._notebook, bg=COLORES["fondo"])
 
         self._notebook.add(self._tab_asistencia, text="Asistencia")
         self._notebook.add(self._tab_estudiantes, text="Estudiantes")
         self._notebook.add(self._tab_estadisticas, text="Reportes e historial")
+        self._notebook.add(self._tab_permisos, text="Permisos")
+
+        self._contenido_asistencia = self._crear_pagina_scrollable(self._tab_asistencia)
+        self._contenido_estudiantes = self._crear_pagina_scrollable(self._tab_estudiantes)
+        self._contenido_estadisticas = self._crear_pagina_scrollable(self._tab_estadisticas)
+        self._contenido_permisos = self._crear_pagina_scrollable(self._tab_permisos)
 
         self._construir_tab_asistencia()
         self._construir_tab_estudiantes()
         self._construir_tab_estadisticas()
-        self._tab_registros = tk.Frame(self._tab_estadisticas, bg=COLORES["fondo"])
+        self._tab_registros = tk.Frame(self._contenido_estadisticas, bg=COLORES["fondo"])
         self._tab_registros.pack(fill="both", expand=True, pady=(12, 0))
         self._construir_tab_registros()
+        self._construir_tab_permisos()
+        self._aplicar_restricciones_rol()
+
+    def _crear_pagina_scrollable(self, padre):
+        contenedor = tk.Frame(padre, bg=COLORES["fondo"])
+        contenedor.pack(fill="both", expand=True)
+
+        canvas = tk.Canvas(
+            contenedor,
+            bg=COLORES["fondo"],
+            highlightthickness=0,
+            bd=0,
+        )
+        scroll_y = ttk.Scrollbar(
+            contenedor,
+            orient="vertical",
+            command=canvas.yview,
+            style="Custom.Vertical.TScrollbar",
+        )
+        canvas.configure(yscrollcommand=scroll_y.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scroll_y.pack(side="right", fill="y")
+
+        interior = tk.Frame(canvas, bg=COLORES["fondo"])
+        ventana = canvas.create_window((0, 0), window=interior, anchor="nw")
+
+        def _ajustar_region(_evento=None):
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        def _ajustar_ancho(evento):
+            canvas.itemconfigure(ventana, width=evento.width)
+
+        interior.bind("<Configure>", _ajustar_region)
+        canvas.bind("<Configure>", _ajustar_ancho)
+
+        def _rueda(evento):
+            if evento.delta:
+                canvas.yview_scroll(int(-1 * (evento.delta / 120)), "units")
+            elif getattr(evento, "num", None) == 4:
+                canvas.yview_scroll(-3, "units")
+            elif getattr(evento, "num", None) == 5:
+                canvas.yview_scroll(3, "units")
+
+        for widget in (canvas, interior):
+            widget.bind("<Enter>", lambda _evento, c=canvas: c.bind_all("<MouseWheel>", _rueda))
+            widget.bind("<Leave>", lambda _evento, c=canvas: c.unbind_all("<MouseWheel>"))
+
+        return interior
 
     def _cabecera(self, padre):
         frame = tk.Frame(padre, bg=COLORES["fondo"])
@@ -338,6 +407,15 @@ class ControlAsistenciaApp(tk.Tk):
             fg=COLORES["texto_secundario"],
         ).pack(anchor="w")
 
+        rol_texto = "Administrador" if self._rol_actual == "ADMIN" else "Profesor / Coordinador"
+        tk.Label(
+            izquierda,
+            text=f"Sesión: {self._nombre_usuario_actual}  •  Rol: {rol_texto}",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["fondo"],
+            fg=COLORES["resalte"],
+        ).pack(anchor="w", pady=(2, 0))
+
         derecha = tk.Frame(frame, bg=COLORES["fondo"])
         derecha.pack(side="right", anchor="ne")
 
@@ -359,10 +437,26 @@ class ControlAsistenciaApp(tk.Tk):
         )
         self._lbl_hora.pack(anchor="e")
 
+        tk.Button(
+            derecha,
+            text="Configurar correo",
+            font=("Segoe UI", 8, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["acento"],
+            activebackground=COLORES["borde"],
+            activeforeground=COLORES["acento"],
+            relief="flat",
+            bd=0,
+            padx=8,
+            pady=4,
+            cursor="hand2",
+            command=self._abrir_configuracion_correo,
+        ).pack(anchor="e", pady=(4, 0))
+
         tk.Frame(padre, bg=COLORES["borde"], height=1).pack(fill="x", pady=(8, 0))
 
     def _construir_tab_asistencia(self):
-        cuerpo = tk.Frame(self._tab_asistencia, bg=COLORES["fondo"])
+        cuerpo = tk.Frame(self._contenido_asistencia, bg=COLORES["fondo"])
         cuerpo.pack(fill="both", expand=True)
         cuerpo.columnconfigure(0, weight=0)
         cuerpo.columnconfigure(1, weight=1)
@@ -601,6 +695,17 @@ class ControlAsistenciaApp(tk.Tk):
         self._stat_salidas = self._crear_stat(stats_frame, "SALIDAS", "0", COLORES["advertencia"])
         self._stat_presentes = self._crear_stat(stats_frame, "PRESENTES", "0", COLORES["resalte"])
 
+        self._lbl_resumen_hoy = tk.Label(
+            inner,
+            text="Entradas: 0  |  Salidas: 0  |  Presentes: 0",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+            wraplength=280,
+            justify="left",
+        )
+        self._lbl_resumen_hoy.pack(anchor="w", pady=(8, 0))
+
         tk.Frame(inner, bg=COLORES["borde"], height=1).pack(fill="x", pady=18)
 
         tk.Label(
@@ -696,7 +801,7 @@ class ControlAsistenciaApp(tk.Tk):
             command=self._actualizar_tabla_movimientos,
         ).pack(side="right")
 
-        columnas = ("id", "nombre", "seccion", "hora", "tipo", "estado", "alerta")
+        columnas = ("id", "nombre", "seccion", "hora", "tipo", "estado", "permiso", "alerta")
         self._tabla = ttk.Treeview(
             inner,
             columns=columnas,
@@ -710,6 +815,7 @@ class ControlAsistenciaApp(tk.Tk):
         self._tabla.heading("hora", text="Hora")
         self._tabla.heading("tipo", text="Tipo")
         self._tabla.heading("estado", text="Estado")
+        self._tabla.heading("permiso", text="Permiso")
         self._tabla.heading("alerta", text="Alerta")
 
         self._tabla.column("id", width=50, anchor="center", stretch=False)
@@ -718,14 +824,161 @@ class ControlAsistenciaApp(tk.Tk):
         self._tabla.column("hora", width=90, anchor="center", stretch=False)
         self._tabla.column("tipo", width=100, anchor="center", stretch=False)
         self._tabla.column("estado", width=90, anchor="center", stretch=False)
-        self._tabla.column("alerta", width=150, anchor="center", stretch=False)
+        self._tabla.column("permiso", width=120, anchor="center", stretch=False)
+        self._tabla.column("alerta", width=170, anchor="center", stretch=False)
 
         self._tabla.tag_configure("INGRESO", background="#183328", foreground=COLORES["exito"])
         self._tabla.tag_configure("SALIDA", background="#2E1A1A", foreground=COLORES["advertencia"])
         self._tabla.tag_configure("ALERTA", background="#3A2E18", foreground=COLORES["resalte"])
 
+        panel_rapido = tk.Frame(inner, bg=COLORES["tarjeta"], padx=12, pady=12)
+        panel_rapido.pack(fill="x", pady=(0, 12))
+
+        cab_rapido = tk.Frame(panel_rapido, bg=COLORES["tarjeta"])
+        cab_rapido.pack(fill="x", pady=(0, 8))
+
+        tk.Label(
+            cab_rapido,
+            text="PERMISOS PENDIENTES / APROBACIÓN RÁPIDA",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["resalte"],
+        ).pack(side="left")
+
+        tk.Button(
+            cab_rapido,
+            text="Actualizar",
+            font=("Segoe UI", 8),
+            bg=COLORES["panel"],
+            fg=COLORES["acento"],
+            activebackground=COLORES["borde"],
+            activeforeground=COLORES["acento"],
+            relief="flat",
+            bd=0,
+            padx=8,
+            pady=4,
+            cursor="hand2",
+            command=self._actualizar_permisos_rapidos,
+        ).pack(side="right")
+
+        cuerpo_rapido = tk.Frame(panel_rapido, bg=COLORES["tarjeta"])
+        cuerpo_rapido.pack(fill="x")
+        cuerpo_rapido.columnconfigure(0, weight=1)
+        cuerpo_rapido.columnconfigure(1, weight=0)
+
+        columnas_p = ("id", "codigo", "nombre", "seccion", "tipo", "hora", "detalle")
+        self._tabla_permisos_rapidos = ttk.Treeview(
+            cuerpo_rapido,
+            columns=columnas_p,
+            show="headings",
+            style="Custom.Treeview",
+            height=4,
+            selectmode="browse",
+        )
+        encabezados_p = {
+            "id": "ID",
+            "codigo": "Código",
+            "nombre": "Estudiante",
+            "seccion": "Sección",
+            "tipo": "Movimiento",
+            "hora": "Hora",
+            "detalle": "Motivo",
+        }
+        anchos_p = {"id": 50, "codigo": 95, "nombre": 170, "seccion": 75, "tipo": 100, "hora": 75, "detalle": 220}
+        for col in columnas_p:
+            self._tabla_permisos_rapidos.heading(col, text=encabezados_p[col])
+            self._tabla_permisos_rapidos.column(
+                col,
+                width=anchos_p[col],
+                anchor="center" if col not in {"nombre", "detalle"} else "w",
+                stretch=col == "detalle",
+            )
+        self._tabla_permisos_rapidos.grid(row=0, column=0, sticky="nsew")
+        self._tabla_permisos_rapidos.bind("<<TreeviewSelect>>", self._seleccionar_permiso_rapido)
+
+        panel_accion = tk.Frame(cuerpo_rapido, bg=COLORES["tarjeta"])
+        panel_accion.grid(row=0, column=1, sticky="ns", padx=(10, 0))
+
+        self._var_hora_permiso_rapido = tk.StringVar(value=self._hora_actual_texto())
+        tk.Label(
+            panel_accion,
+            text="Hora asignada",
+            font=("Segoe UI", 8, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["texto_secundario"],
+        ).pack(anchor="w")
+        selector_rapido, _ = self._crear_selector_hora(panel_accion, self._var_hora_permiso_rapido, ancho=12)
+        selector_rapido.pack(fill="x", pady=(4, 8))
+
+        tk.Label(
+            panel_accion,
+            text="Comentario opcional",
+            font=("Segoe UI", 8, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["texto_secundario"],
+        ).pack(anchor="w")
+
+        self._var_comentario_permiso_rapido = tk.StringVar()
+        tk.Entry(
+            panel_accion,
+            textvariable=self._var_comentario_permiso_rapido,
+            font=("Segoe UI", 10),
+            bg=COLORES["entrada_fondo"],
+            fg=COLORES["texto_primario"],
+            insertbackground=COLORES["acento"],
+            relief="flat",
+            bd=7,
+            width=34,
+        ).pack(fill="x", pady=(4, 8))
+
+        tk.Button(
+            panel_accion,
+            text="ACEPTAR PERMISO",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["exito"],
+            fg="#FFFFFF",
+            activebackground="#00A87D",
+            activeforeground="#FFFFFF",
+            relief="flat",
+            bd=0,
+            padx=12,
+            pady=7,
+            cursor="hand2",
+            command=lambda: self._resolver_permiso_rapido("APROBADO"),
+        ).pack(fill="x", pady=(0, 6))
+
+        tk.Button(
+            panel_accion,
+            text="RECHAZAR",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["advertencia"],
+            fg="#FFFFFF",
+            activebackground="#CC5555",
+            activeforeground="#FFFFFF",
+            relief="flat",
+            bd=0,
+            padx=12,
+            pady=7,
+            cursor="hand2",
+            command=lambda: self._resolver_permiso_rapido("RECHAZADO"),
+        ).pack(fill="x")
+
+        self._lbl_permiso_rapido = tk.Label(
+            panel_accion,
+            text="Selecciona una solicitud pendiente.",
+            font=("Segoe UI", 8),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["texto_secundario"],
+            wraplength=250,
+            justify="left",
+        )
+        self._lbl_permiso_rapido.pack(anchor="w", pady=(8, 0))
+
+        panel_tabla = tk.Frame(inner, bg=COLORES["panel"])
+        panel_tabla.pack(fill="both", expand=True)
+
         scroll = ttk.Scrollbar(
-            inner,
+            panel_tabla,
             orient="vertical",
             command=self._tabla.yview,
             style="Custom.Vertical.TScrollbar",
@@ -736,7 +989,7 @@ class ControlAsistenciaApp(tk.Tk):
         scroll.pack(side="right", fill="y")
 
     def _construir_tab_estudiantes(self):
-        cont = tk.Frame(self._tab_estudiantes, bg=COLORES["fondo"])
+        cont = tk.Frame(self._contenido_estudiantes, bg=COLORES["fondo"])
         cont.pack(fill="both", expand=True)
         cont.columnconfigure(0, weight=0)
         cont.columnconfigure(1, weight=1)
@@ -768,10 +1021,12 @@ class ControlAsistenciaApp(tk.Tk):
         self._var_seccion = tk.StringVar(value=SECCIONES[0])
         vcmd_codigo = (self.register(self._validar_numerico), "%P")
 
-        self._crear_campo_texto(inner, "Código numérico", self._var_codigo_estudiante, validatecommand=vcmd_codigo)
-        self._crear_campo_texto(inner, "Nombre", self._var_nombre)
-        self._crear_campo_texto(inner, "Apellido", self._var_apellido)
-        self._crear_campo_texto(inner, "Correo del encargado", self._var_correo_encargado)
+        self._entradas_estudiante = [
+            self._crear_campo_texto(inner, "Código numérico", self._var_codigo_estudiante, validatecommand=vcmd_codigo),
+            self._crear_campo_texto(inner, "Nombre", self._var_nombre),
+            self._crear_campo_texto(inner, "Apellido", self._var_apellido),
+            self._crear_campo_texto(inner, "Correo del encargado", self._var_correo_encargado),
+        ]
 
         tk.Label(
             inner,
@@ -1012,7 +1267,7 @@ class ControlAsistenciaApp(tk.Tk):
         scroll.pack(side="right", fill="y")
 
     def _construir_tab_estadisticas(self):
-        cont = tk.Frame(self._tab_estadisticas, bg=COLORES["fondo"])
+        cont = tk.Frame(self._contenido_estadisticas, bg=COLORES["fondo"])
         cont.pack(fill="x", expand=False)
         cont.columnconfigure(0, weight=1)
         cont.rowconfigure(1, weight=1)
@@ -1166,16 +1421,19 @@ class ControlAsistenciaApp(tk.Tk):
         inner = tk.Frame(frame, bg=COLORES["panel"])
         inner.pack(fill="both", expand=True, padx=16, pady=16)
 
-        cabecera_reporte = tk.Frame(inner, bg=COLORES["panel"])
-        cabecera_reporte.pack(fill="x", pady=(0, 10))
+        barra_superior = tk.Frame(inner, bg=COLORES["panel"])
+        barra_superior.pack(fill="x", pady=(0, 10))
+
+        cabecera_reporte = tk.Frame(barra_superior, bg=COLORES["panel"])
+        cabecera_reporte.pack(side="left", fill="y")
 
         tk.Label(
             cabecera_reporte,
             text="REPORTE COMPLETO DE ENTRADAS Y SALIDAS",
-            font=("Segoe UI", 9, "bold"),
+            font=("Segoe UI", 11, "bold"),
             bg=COLORES["panel"],
             fg=COLORES["acento"],
-        ).pack(side="left")
+        ).pack(anchor="w")
 
         self._lbl_reporte_seccion = tk.Label(
             cabecera_reporte,
@@ -1184,10 +1442,21 @@ class ControlAsistenciaApp(tk.Tk):
             bg=COLORES["panel"],
             fg=COLORES["resalte"],
         )
-        self._lbl_reporte_seccion.pack(side="right")
+        self._lbl_reporte_seccion.pack(anchor="w", pady=(2, 0))
 
-        filtros_seccion = tk.Frame(inner, bg=COLORES["panel"])
-        filtros_seccion.pack(fill="x", pady=(0, 10))
+        resumen_superior = tk.Frame(barra_superior, bg=COLORES["panel"])
+        resumen_superior.pack(side="right", fill="y")
+
+        self._lbl_reporte_total = self._crear_chip_resumen(resumen_superior, "Total", "0", COLORES["acento"])
+        self._lbl_reporte_ingresos = self._crear_chip_resumen(resumen_superior, "Entradas", "0", COLORES["exito"])
+        self._lbl_reporte_salidas = self._crear_chip_resumen(resumen_superior, "Salidas", "0", COLORES["advertencia"])
+        self._lbl_reporte_alertas = self._crear_chip_resumen(resumen_superior, "Alertas", "0", COLORES["resalte"])
+
+        barra_filtros = tk.Frame(inner, bg=COLORES["panel"])
+        barra_filtros.pack(fill="x", pady=(0, 10))
+
+        filtros_seccion = tk.Frame(barra_filtros, bg=COLORES["panel"])
+        filtros_seccion.pack(side="left", fill="x", expand=True)
 
         tk.Label(
             filtros_seccion,
@@ -1217,35 +1486,6 @@ class ControlAsistenciaApp(tk.Tk):
             )
             boton.pack(side="left", padx=(0, 6))
             self._botones_reporte_seccion[seccion] = boton
-
-        panel_seccion = tk.Frame(inner, bg=COLORES["entrada_fondo"])
-        panel_seccion.pack(fill="x", pady=(0, 10))
-
-        tk.Label(
-            panel_seccion,
-            text="ESTUDIANTES DE LA SECCIÓN SELECCIONADA",
-            font=("Segoe UI", 8, "bold"),
-            bg=COLORES["entrada_fondo"],
-            fg=COLORES["texto_secundario"],
-        ).pack(anchor="w", padx=10, pady=(8, 4))
-
-        columnas_est = ("codigo", "nombre", "ubicacion", "estado")
-        self._tabla_reporte_estudiantes_seccion = ttk.Treeview(
-            panel_seccion,
-            columns=columnas_est,
-            show="headings",
-            style="Custom.Treeview",
-            height=4,
-        )
-        self._tabla_reporte_estudiantes_seccion.heading("codigo", text="Código")
-        self._tabla_reporte_estudiantes_seccion.heading("nombre", text="Nombre completo")
-        self._tabla_reporte_estudiantes_seccion.heading("ubicacion", text="Ubicación")
-        self._tabla_reporte_estudiantes_seccion.heading("estado", text="Estado")
-        self._tabla_reporte_estudiantes_seccion.column("codigo", width=120, anchor="center", stretch=False)
-        self._tabla_reporte_estudiantes_seccion.column("nombre", width=280, anchor="w")
-        self._tabla_reporte_estudiantes_seccion.column("ubicacion", width=100, anchor="center", stretch=False)
-        self._tabla_reporte_estudiantes_seccion.column("estado", width=90, anchor="center", stretch=False)
-        self._tabla_reporte_estudiantes_seccion.pack(fill="x", padx=10, pady=(0, 10))
 
         busqueda_frame = tk.Frame(inner, bg=COLORES["panel"])
         busqueda_frame.pack(fill="x", pady=(0, 10))
@@ -1289,7 +1529,23 @@ class ControlAsistenciaApp(tk.Tk):
 
         tk.Button(
             busqueda_frame,
-            text="Exportar hoja",
+            text="Vista previa",
+            font=("Segoe UI", 8, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["texto_secundario"],
+            activebackground=COLORES["borde"],
+            activeforeground=COLORES["texto_primario"],
+            relief="flat",
+            bd=0,
+            padx=8,
+            pady=4,
+            cursor="hand2",
+            command=self._previsualizar_reporte_actual,
+        ).pack(side="right", padx=(0, 8))
+
+        tk.Button(
+            busqueda_frame,
+            text="Exportar Excel",
             font=("Segoe UI", 8, "bold"),
             bg=COLORES["acento"],
             fg="#FFFFFF",
@@ -1305,7 +1561,7 @@ class ControlAsistenciaApp(tk.Tk):
 
         tk.Button(
             busqueda_frame,
-            text="Imprimir PDF",
+            text="Exportar PDF",
             font=("Segoe UI", 8, "bold"),
             bg=COLORES["tarjeta"],
             fg=COLORES["resalte"],
@@ -1319,7 +1575,7 @@ class ControlAsistenciaApp(tk.Tk):
             command=self._exportar_reporte_pdf,
         ).pack(side="right", padx=(0, 8))
 
-        columnas = ("fecha", "hora", "codigo", "nombre", "seccion", "turno", "tipo", "estado", "alerta", "detalle")
+        columnas = ("fecha", "hora", "codigo", "nombre", "seccion", "tipo", "permiso", "alerta")
         self._tabla_reporte_movimientos = ttk.Treeview(
             inner,
             columns=columnas,
@@ -1332,21 +1588,17 @@ class ControlAsistenciaApp(tk.Tk):
         self._tabla_reporte_movimientos.heading("codigo", text="Código")
         self._tabla_reporte_movimientos.heading("nombre", text="Estudiante")
         self._tabla_reporte_movimientos.heading("seccion", text="Sección")
-        self._tabla_reporte_movimientos.heading("turno", text="Turno")
         self._tabla_reporte_movimientos.heading("tipo", text="Movimiento")
-        self._tabla_reporte_movimientos.heading("estado", text="Estado")
+        self._tabla_reporte_movimientos.heading("permiso", text="Permiso")
         self._tabla_reporte_movimientos.heading("alerta", text="Alerta")
-        self._tabla_reporte_movimientos.heading("detalle", text="Detalle")
         self._tabla_reporte_movimientos.column("fecha", width=100, anchor="center", stretch=False)
         self._tabla_reporte_movimientos.column("hora", width=90, anchor="center", stretch=False)
         self._tabla_reporte_movimientos.column("codigo", width=120, anchor="center", stretch=False)
-        self._tabla_reporte_movimientos.column("nombre", width=220, anchor="w")
+        self._tabla_reporte_movimientos.column("nombre", width=320, anchor="w")
         self._tabla_reporte_movimientos.column("seccion", width=90, anchor="center", stretch=False)
-        self._tabla_reporte_movimientos.column("turno", width=100, anchor="center", stretch=False)
         self._tabla_reporte_movimientos.column("tipo", width=120, anchor="center", stretch=False)
-        self._tabla_reporte_movimientos.column("estado", width=90, anchor="center", stretch=False)
-        self._tabla_reporte_movimientos.column("alerta", width=135, anchor="center", stretch=False)
-        self._tabla_reporte_movimientos.column("detalle", width=190, anchor="w")
+        self._tabla_reporte_movimientos.column("permiso", width=120, anchor="center", stretch=False)
+        self._tabla_reporte_movimientos.column("alerta", width=170, anchor="center", stretch=False)
         self._tabla_reporte_movimientos.tag_configure("INGRESO", foreground=COLORES["exito"])
         self._tabla_reporte_movimientos.tag_configure("SALIDA", foreground=COLORES["advertencia"])
         self._tabla_reporte_movimientos.tag_configure("ALERTA", foreground=COLORES["resalte"])
@@ -1357,9 +1609,89 @@ class ControlAsistenciaApp(tk.Tk):
             command=self._tabla_reporte_movimientos.yview,
             style="Custom.Vertical.TScrollbar",
         )
-        self._tabla_reporte_movimientos.configure(yscrollcommand=scroll_y.set)
+        scroll_x = ttk.Scrollbar(
+            inner,
+            orient="horizontal",
+            command=self._tabla_reporte_movimientos.xview,
+        )
+        self._tabla_reporte_movimientos.configure(yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
         self._tabla_reporte_movimientos.pack(side="left", fill="both", expand=True)
         scroll_y.pack(side="right", fill="y")
+        scroll_x.pack(side="bottom", fill="x")
+
+    def _crear_chip_resumen(self, padre, etiqueta: str, valor_inicial: str, color: str):
+        chip = tk.Frame(padre, bg=COLORES["tarjeta"], padx=14, pady=10)
+        chip.pack(side="left", padx=(0, 10))
+
+        tk.Label(
+            chip,
+            text=etiqueta.upper(),
+            font=("Segoe UI", 8, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["texto_secundario"],
+        ).pack(anchor="w")
+
+        lbl = tk.Label(
+            chip,
+            text=valor_inicial,
+            font=("Segoe UI", 18, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=color,
+        )
+        lbl.pack(anchor="w")
+        return lbl
+
+    def _obtener_texto_permiso(self, detalle_alerta: str, estado_alerta: str = "") -> str:
+        detalle = str(detalle_alerta or "").upper()
+        if "CON PERMISO" in detalle:
+            return "CON PERMISO"
+        if "SIN PERMISO" in detalle:
+            return "SIN PERMISO"
+        if str(estado_alerta or "").upper() == "NORMAL":
+            return "NO APLICA"
+        return "NO APLICA"
+
+    def _hora_actual_texto(self) -> str:
+        return datetime.now().strftime("%H:%M")
+
+    def _opciones_hora(self, paso_minutos: int = 5) -> list[str]:
+        ahora = datetime.now().replace(second=0, microsecond=0)
+        inicio = ahora.replace(hour=0, minute=0)
+        opciones = [
+            (inicio + timedelta(minutes=minuto)).strftime("%H:%M")
+            for minuto in range(0, 24 * 60, paso_minutos)
+        ]
+        actual = self._hora_actual_texto()
+        if actual not in opciones:
+            opciones.insert(0, actual)
+        return opciones
+
+    def _crear_selector_hora(self, padre, variable: tk.StringVar, ancho: int = 8):
+        cont = tk.Frame(padre, bg=padre.cget("bg"))
+        selector = ttk.Combobox(
+            cont,
+            textvariable=variable,
+            values=self._opciones_hora(),
+            state="readonly",
+            width=ancho,
+        )
+        selector.pack(side="left", fill="x", expand=True)
+        tk.Button(
+            cont,
+            text="Ahora",
+            font=("Segoe UI", 8, "bold"),
+            bg=COLORES["tarjeta"],
+            fg=COLORES["acento"],
+            activebackground=COLORES["borde"],
+            activeforeground=COLORES["acento"],
+            relief="flat",
+            bd=0,
+            padx=8,
+            pady=4,
+            cursor="hand2",
+            command=lambda: variable.set(self._hora_actual_texto()),
+        ).pack(side="left", padx=(8, 0))
+        return cont, selector
 
     def _construir_tab_registros(self):
         cont = tk.Frame(self._tab_registros, bg=COLORES["fondo"])
@@ -1512,7 +1844,7 @@ class ControlAsistenciaApp(tk.Tk):
         )
         self._lbl_registros_estudiante.grid(row=0, column=0, sticky="ew", padx=14, pady=(14, 8))
 
-        columnas_hist = ("fecha", "hora", "movimiento", "estado", "turno", "alerta", "detalle")
+        columnas_hist = ("fecha", "hora", "movimiento", "estado", "turno", "permiso", "alerta", "detalle")
         self._tabla_registros_historial = ttk.Treeview(
             panel_historial,
             columns=columnas_hist,
@@ -1525,6 +1857,7 @@ class ControlAsistenciaApp(tk.Tk):
             "movimiento": "Movimiento",
             "estado": "Estado",
             "turno": "Turno",
+            "permiso": "Permiso",
             "alerta": "Alerta",
             "detalle": "Detalle",
         }
@@ -1534,6 +1867,7 @@ class ControlAsistenciaApp(tk.Tk):
             "movimiento": 110,
             "estado": 90,
             "turno": 100,
+            "permiso": 110,
             "alerta": 135,
             "detalle": 220,
         }
@@ -1556,6 +1890,460 @@ class ControlAsistenciaApp(tk.Tk):
         self._codigo_registros_seleccionado = None
 
     # ------------------------------------------------------------------
+    # Permisos (entrada tardía / salida antes de horario) y roles
+    # ------------------------------------------------------------------
+    def _construir_tab_permisos(self):
+        cont = tk.Frame(self._contenido_permisos, bg=COLORES["fondo"])
+        cont.pack(fill="both", expand=True)
+        cont.columnconfigure(0, weight=1)
+        cont.rowconfigure(3, weight=1)
+        cont.rowconfigure(5, weight=1)
+
+        tk.Label(
+            cont,
+            text="VALIDACIÓN Y SEGUIMIENTO DE PERMISOS",
+            font=("Segoe UI", 13, "bold"),
+            bg=COLORES["fondo"],
+            fg=COLORES["acento"],
+        ).grid(row=0, column=0, sticky="w", pady=(0, 2))
+
+        tk.Label(
+            cont,
+            text=(
+                "Cuando un estudiante registra una entrada tardía o una salida antes de "
+                "horario, el sistema guarda el movimiento de todas formas y deja aquí una "
+                "solicitud para seguimiento. Si el permiso fue aprobado, la asistencia "
+                "queda evidenciada como con permiso; si no, queda marcada como sin permiso."
+            ),
+            font=("Segoe UI", 9),
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            wraplength=1000,
+            justify="left",
+        ).grid(row=1, column=0, sticky="w", pady=(0, 10))
+
+        panel_seccion = tk.Frame(cont, bg=COLORES["panel"])
+        panel_seccion.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        panel_seccion.columnconfigure(1, weight=1)
+
+        tk.Label(
+            panel_seccion,
+            text="PERMISO PARA UNA SECCIÓN",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["panel"],
+            fg=COLORES["resalte"],
+        ).grid(row=0, column=0, columnspan=4, sticky="w", padx=14, pady=(12, 8))
+
+        self._var_permiso_seccion = tk.StringVar(value=SECCIONES[0])
+        self._var_permiso_tipo = tk.StringVar(value="SALIDA")
+        self._var_permiso_hora_seccion = tk.StringVar(value=self._hora_actual_texto())
+        self._var_permiso_motivo_seccion = tk.StringVar()
+
+        tk.Label(
+            panel_seccion,
+            text="Sección",
+            font=("Segoe UI", 9),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+        ).grid(row=1, column=0, padx=(14, 8), pady=(0, 10), sticky="w")
+        ttk.Combobox(
+            panel_seccion,
+            textvariable=self._var_permiso_seccion,
+            values=SECCIONES,
+            state="readonly",
+            width=14,
+        ).grid(row=1, column=1, padx=(0, 10), pady=(0, 10), sticky="w")
+
+        tk.Label(
+            panel_seccion,
+            text="Tipo",
+            font=("Segoe UI", 9),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+        ).grid(row=1, column=2, padx=(0, 8), pady=(0, 10), sticky="w")
+        ttk.Combobox(
+            panel_seccion,
+            textvariable=self._var_permiso_tipo,
+            values=("INGRESO", "SALIDA"),
+            state="readonly",
+            width=14,
+        ).grid(row=1, column=3, padx=(0, 14), pady=(0, 10), sticky="w")
+
+        tk.Label(
+            panel_seccion,
+            text="Hora asignada",
+            font=("Segoe UI", 9),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+        ).grid(row=2, column=0, padx=(14, 8), pady=(0, 12), sticky="w")
+        selector_seccion, _ = self._crear_selector_hora(panel_seccion, self._var_permiso_hora_seccion, ancho=10)
+        selector_seccion.grid(row=2, column=1, sticky="w", pady=(0, 12))
+
+        tk.Label(
+            panel_seccion,
+            text="Comentario opcional",
+            font=("Segoe UI", 9),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+        ).grid(row=2, column=2, padx=(0, 8), pady=(0, 12), sticky="w")
+        tk.Entry(
+            panel_seccion,
+            textvariable=self._var_permiso_motivo_seccion,
+            font=("Segoe UI", 10),
+            bg=COLORES["entrada_fondo"],
+            fg=COLORES["texto_primario"],
+            insertbackground=COLORES["acento"],
+            relief="flat",
+            bd=7,
+        ).grid(row=2, column=3, padx=(0, 14), pady=(0, 12), sticky="ew")
+
+        tk.Button(
+            panel_seccion,
+            text="OTORGAR A LA SECCIÓN",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["acento"],
+            fg="#FFFFFF",
+            activebackground=COLORES["acento_hover"],
+            activeforeground="#FFFFFF",
+            relief="flat",
+            bd=0,
+            padx=12,
+            pady=7,
+            cursor="hand2",
+            command=self._otorgar_permiso_seccion,
+        ).grid(row=3, column=0, columnspan=4, padx=14, pady=(0, 12), sticky="ew")
+
+        panel_pend = tk.Frame(cont, bg=COLORES["panel"])
+        panel_pend.grid(row=3, column=0, sticky="nsew", pady=(0, 12))
+        panel_pend.columnconfigure(0, weight=1)
+        panel_pend.rowconfigure(1, weight=1)
+
+        cab_pend = tk.Frame(panel_pend, bg=COLORES["panel"])
+        cab_pend.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 8))
+        tk.Label(
+            cab_pend, text="SOLICITUDES PENDIENTES", font=("Segoe UI", 9, "bold"),
+            bg=COLORES["panel"], fg=COLORES["resalte"],
+        ).pack(side="left")
+        tk.Button(
+            cab_pend, text="Actualizar", font=("Segoe UI", 8), bg=COLORES["tarjeta"],
+            fg=COLORES["acento"], activebackground=COLORES["borde"], activeforeground=COLORES["acento"],
+            relief="flat", bd=0, padx=8, pady=4, cursor="hand2",
+            command=self._actualizar_tabla_permisos,
+        ).pack(side="right")
+
+        columnas_p = ("id", "codigo", "nombre", "seccion", "fecha", "tipo", "hora", "detalle", "solicitado")
+        self._tabla_permisos_pendientes = ttk.Treeview(
+            panel_pend, columns=columnas_p, show="headings", style="Custom.Treeview", height=8, selectmode="browse",
+        )
+        encabezados_p = {
+            "id": "ID", "codigo": "Código", "nombre": "Estudiante", "seccion": "Sección",
+            "fecha": "Fecha", "tipo": "Movimiento", "hora": "Hora", "detalle": "Motivo", "solicitado": "Solicitado",
+        }
+        anchos_p = {"id": 50, "codigo": 90, "nombre": 220, "seccion": 80, "fecha": 90, "tipo": 100, "hora": 75, "detalle": 260, "solicitado": 140}
+        for col in columnas_p:
+            self._tabla_permisos_pendientes.heading(col, text=encabezados_p[col])
+            self._tabla_permisos_pendientes.column(col, width=anchos_p[col], anchor="center" if col not in {"nombre", "detalle"} else "w", stretch=col == "detalle")
+        self._tabla_permisos_pendientes.grid(row=1, column=0, sticky="nsew", padx=14, pady=(0, 10))
+        self._tabla_permisos_pendientes.bind("<<TreeviewSelect>>", self._seleccionar_permiso_pendiente)
+
+        scroll_pend_x = ttk.Scrollbar(
+            panel_pend,
+            orient="horizontal",
+            command=self._tabla_permisos_pendientes.xview,
+        )
+        self._tabla_permisos_pendientes.configure(xscrollcommand=scroll_pend_x.set)
+        scroll_pend_x.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 10))
+
+        botones_p = tk.Frame(panel_pend, bg=COLORES["panel"])
+        botones_p.grid(row=3, column=0, sticky="ew", padx=14, pady=(0, 14))
+
+        self._var_hora_permiso = tk.StringVar(value=self._hora_actual_texto())
+        tk.Label(
+            botones_p, text="Hora:", font=("Segoe UI", 9),
+            bg=COLORES["panel"], fg=COLORES["texto_secundario"],
+        ).pack(side="left", padx=(0, 8))
+        selector_permiso, _ = self._crear_selector_hora(botones_p, self._var_hora_permiso, ancho=9)
+        selector_permiso.pack(side="left", padx=(0, 10))
+
+        self._var_motivo_permiso = tk.StringVar()
+        tk.Label(
+            botones_p, text="Comentario opcional:", font=("Segoe UI", 9),
+            bg=COLORES["panel"], fg=COLORES["texto_secundario"],
+        ).pack(side="left", padx=(0, 8))
+        tk.Entry(
+            botones_p, textvariable=self._var_motivo_permiso, font=("Segoe UI", 10),
+            bg=COLORES["entrada_fondo"], fg=COLORES["texto_primario"], insertbackground=COLORES["acento"],
+            relief="flat", bd=7,
+        ).pack(side="left", fill="x", expand=True, padx=(0, 10))
+
+        tk.Button(
+            botones_p, text="ACEPTAR PERMISO", font=("Segoe UI", 9, "bold"), bg=COLORES["exito"], fg="#FFFFFF",
+            activebackground="#00A87D", activeforeground="#FFFFFF", relief="flat", bd=0, padx=12, pady=7,
+            cursor="hand2", command=lambda: self._resolver_permiso_seleccionado("APROBADO"),
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            botones_p, text="RECHAZAR", font=("Segoe UI", 9, "bold"), bg=COLORES["advertencia"], fg="#FFFFFF",
+            activebackground="#CC5555", activeforeground="#FFFFFF", relief="flat", bd=0, padx=12, pady=7,
+            cursor="hand2", command=lambda: self._resolver_permiso_seleccionado("RECHAZADO"),
+        ).pack(side="left")
+
+        tk.Label(
+            cont, text="HISTORIAL DE PERMISOS", font=("Segoe UI", 11, "bold"),
+            bg=COLORES["fondo"], fg=COLORES["acento"],
+        ).grid(row=4, column=0, sticky="w", pady=(4, 6))
+
+        panel_hist = tk.Frame(cont, bg=COLORES["panel"])
+        panel_hist.grid(row=5, column=0, sticky="nsew")
+        panel_hist.columnconfigure(0, weight=1)
+        panel_hist.rowconfigure(0, weight=1)
+
+        columnas_h = ("codigo", "nombre", "fecha", "tipo", "hora", "estado", "autorizado", "resolucion", "comentario")
+        self._tabla_permisos_historial = ttk.Treeview(
+            panel_hist, columns=columnas_h, show="headings", style="Custom.Treeview",
+        )
+        encabezados_h = {
+            "codigo": "Código", "nombre": "Estudiante", "fecha": "Fecha", "tipo": "Movimiento",
+            "hora": "Hora", "estado": "Estado", "autorizado": "Autorizado por", "resolucion": "Resuelto", "comentario": "Comentario",
+        }
+        anchos_h = {"codigo": 90, "nombre": 220, "fecha": 90, "tipo": 100, "hora": 75, "estado": 100, "autorizado": 150, "resolucion": 160, "comentario": 240}
+        for col in columnas_h:
+            self._tabla_permisos_historial.heading(col, text=encabezados_h[col])
+            self._tabla_permisos_historial.column(col, width=anchos_h[col], anchor="center" if col not in {"nombre", "comentario"} else "w", stretch=col in {"nombre", "comentario"})
+        self._tabla_permisos_historial.tag_configure("APROBADO", foreground=COLORES["exito"])
+        self._tabla_permisos_historial.tag_configure("RECHAZADO", foreground=COLORES["advertencia"])
+        self._tabla_permisos_historial.tag_configure("PENDIENTE", foreground=COLORES["resalte"])
+        self._tabla_permisos_historial.grid(row=0, column=0, sticky="nsew", padx=14, pady=14)
+
+        scroll_hist_x = ttk.Scrollbar(
+            panel_hist,
+            orient="horizontal",
+            command=self._tabla_permisos_historial.xview,
+        )
+        self._tabla_permisos_historial.configure(xscrollcommand=scroll_hist_x.set)
+        scroll_hist_x.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 14))
+
+        self._actualizar_tabla_permisos()
+
+    def _actualizar_tabla_permisos(self):
+        for fila in self._tabla_permisos_pendientes.get_children():
+            self._tabla_permisos_pendientes.delete(fila)
+        pendientes = self._repo.obtener_permisos_pendientes()
+        for permiso in pendientes:
+            self._tabla_permisos_pendientes.insert(
+                "", "end", iid=str(permiso["id_permiso"]),
+                values=(
+                    permiso["id_permiso"],
+                    permiso["id_estudiante"],
+                    permiso["nombre_completo"],
+                    permiso["codigo_seccion"],
+                    self._repo._formatear_fecha(permiso["fecha"]),
+                    "ENTRADA" if permiso["tipo_evento"] == "INGRESO" else "SALIDA",
+                    permiso.get("hora_permiso", "") or "—",
+                    permiso.get("motivo", ""),
+                    permiso.get("fecha_solicitud", ""),
+                ),
+            )
+
+        for fila in self._tabla_permisos_historial.get_children():
+            self._tabla_permisos_historial.delete(fila)
+        historial = self._repo.obtener_historial_permisos(100)
+        for permiso in historial:
+            self._tabla_permisos_historial.insert(
+                "", "end",
+                values=(
+                    permiso["id_estudiante"],
+                    permiso["nombre_completo"],
+                    self._repo._formatear_fecha(permiso["fecha"]),
+                    "ENTRADA" if permiso["tipo_evento"] == "INGRESO" else "SALIDA",
+                    permiso.get("hora_permiso", "") or "—",
+                    permiso["estado"],
+                    permiso.get("autorizado_por", "") or "—",
+                    permiso.get("fecha_resolucion", "") or "—",
+                    permiso.get("observacion", "") or "—",
+                ),
+                tags=(permiso["estado"],),
+            )
+
+        if hasattr(self, "_actualizar_permisos_rapidos"):
+            self._actualizar_permisos_rapidos()
+
+    def _resolver_permiso_seleccionado(self, estado: str):
+        seleccion = self._tabla_permisos_pendientes.selection()
+        if not seleccion:
+            self._aviso_temporal("Permisos", "Selecciona una solicitud pendiente de la lista.", COLORES["advertencia"])
+            return
+
+        id_permiso = int(seleccion[0])
+        autorizado_por = self._nombre_usuario_actual or self._usuario_actual or "sistema"
+        comentario = self._var_motivo_permiso.get().strip()
+        hora_permiso = self._var_hora_permiso.get().strip() if hasattr(self, "_var_hora_permiso") else ""
+        exito = self._repo.resolver_permiso(id_permiso, estado, autorizado_por, comentario, hora_permiso)
+        if not exito:
+            self._aviso_temporal("Permisos", "No se pudo actualizar la solicitud.", COLORES["advertencia"])
+            return
+
+        self._var_motivo_permiso.set("")
+        if hasattr(self, "_var_hora_permiso"):
+            self._var_hora_permiso.set(hora_permiso or self._hora_actual_texto())
+        self._actualizar_tabla_permisos()
+        texto = "aprobado" if estado == "APROBADO" else "rechazado"
+        self._aviso_temporal("Permiso resuelto", f"La solicitud #{id_permiso} fue {texto}.", COLORES["exito"] if estado == "APROBADO" else COLORES["advertencia"])
+
+    def _seleccionar_permiso_pendiente(self, evento=None):
+        seleccion = self._tabla_permisos_pendientes.selection()
+        if not seleccion:
+            return
+
+        valores = self._tabla_permisos_pendientes.item(seleccion[0]).get("values", [])
+        if not valores:
+            return
+
+        if hasattr(self, "_var_hora_permiso") and len(valores) > 6:
+            hora = str(valores[6]).strip()
+            self._var_hora_permiso.set(hora if hora and hora != "—" else self._hora_actual_texto())
+        if hasattr(self, "_var_motivo_permiso") and len(valores) > 7:
+            motivo = str(valores[7]).strip()
+            self._var_motivo_permiso.set("" if motivo == "—" else motivo)
+
+    def _seleccionar_permiso_rapido(self, evento=None):
+        seleccion = self._tabla_permisos_rapidos.selection()
+        if not seleccion:
+            if hasattr(self, "_lbl_permiso_rapido"):
+                self._lbl_permiso_rapido.config(text="Selecciona una solicitud pendiente.")
+            return
+
+        valores = self._tabla_permisos_rapidos.item(seleccion[0]).get("values", [])
+        if not valores:
+            return
+
+        detalle = (
+            f"{valores[1]} - {valores[2]} | Sección: {valores[3]} | "
+            f"{valores[4]} | Hora: {valores[5]} | {valores[6]}"
+        )
+        if hasattr(self, "_var_hora_permiso_rapido"):
+            self._var_hora_permiso_rapido.set(str(valores[5]) if str(valores[5]).strip() else self._hora_actual_texto())
+        if hasattr(self, "_lbl_permiso_rapido"):
+            self._lbl_permiso_rapido.config(text=detalle)
+
+    def _resolver_permiso_rapido(self, estado: str):
+        seleccion = self._tabla_permisos_rapidos.selection()
+        if not seleccion:
+            self._aviso_temporal("Permisos", "Selecciona una solicitud pendiente de la lista.", COLORES["advertencia"])
+            return
+
+        id_permiso = int(seleccion[0])
+        autorizado_por = self._nombre_usuario_actual or self._usuario_actual or "sistema"
+        comentario = self._var_comentario_permiso_rapido.get().strip()
+        hora_permiso = self._var_hora_permiso_rapido.get().strip() if hasattr(self, "_var_hora_permiso_rapido") else ""
+        exito = self._repo.resolver_permiso(id_permiso, estado, autorizado_por, comentario, hora_permiso)
+        if not exito:
+            self._aviso_temporal("Permisos", "No se pudo actualizar la solicitud.", COLORES["advertencia"])
+            return
+
+        self._var_comentario_permiso_rapido.set("")
+        self._actualizar_permisos_rapidos()
+        self._actualizar_tabla_permisos()
+        texto = "aprobado" if estado == "APROBADO" else "rechazado"
+        self._aviso_temporal("Permiso resuelto", f"La solicitud #{id_permiso} fue {texto}.", COLORES["exito"] if estado == "APROBADO" else COLORES["advertencia"])
+
+    def _actualizar_permisos_rapidos(self):
+        if not hasattr(self, "_tabla_permisos_rapidos"):
+            return
+
+        for item in self._tabla_permisos_rapidos.get_children():
+            self._tabla_permisos_rapidos.delete(item)
+
+        pendientes = self._repo.obtener_permisos_pendientes()
+        for permiso in pendientes:
+            self._tabla_permisos_rapidos.insert(
+                "",
+                "end",
+                iid=str(permiso["id_permiso"]),
+                values=(
+                    permiso["id_permiso"],
+                    permiso["id_estudiante"],
+                    permiso["nombre_completo"],
+                    permiso["codigo_seccion"],
+                    "ENTRADA" if permiso["tipo_evento"] == "INGRESO" else "SALIDA",
+                    permiso.get("hora_permiso", "") or self._var_hora_permiso_rapido.get(),
+                    permiso.get("motivo", ""),
+                ),
+            )
+
+        if pendientes:
+            first = self._tabla_permisos_rapidos.get_children()[0]
+            self._tabla_permisos_rapidos.selection_set(first)
+            self._tabla_permisos_rapidos.focus(first)
+            self._seleccionar_permiso_rapido()
+        elif hasattr(self, "_lbl_permiso_rapido"):
+            self._lbl_permiso_rapido.config(text="No hay solicitudes pendientes.")
+
+    def _otorgar_permiso_seccion(self):
+        seccion = self._var_permiso_seccion.get().strip().upper()
+        tipo = self._var_permiso_tipo.get().strip().upper()
+        hora_permiso = self._var_permiso_hora_seccion.get().strip() if hasattr(self, "_var_permiso_hora_seccion") else ""
+        motivo = self._var_permiso_motivo_seccion.get().strip()
+
+        if seccion not in SECCIONES or tipo not in {"INGRESO", "SALIDA"}:
+            self._aviso_temporal("Permisos", "Selecciona una sección y un tipo válido.", COLORES["advertencia"])
+            return
+
+        creados = self._repo.otorgar_permiso_seccion(
+            seccion,
+            datetime.now().date().isoformat(),
+            tipo,
+            motivo,
+            self._nombre_usuario_actual or self._usuario_actual or "sistema",
+            hora_permiso,
+        )
+
+        if creados <= 0:
+            self._aviso_temporal(
+                "Permisos",
+                "No se generaron permisos nuevos. Puede que ya existan solicitudes pendientes para esa sección.",
+                COLORES["advertencia"],
+            )
+            return
+
+        self._var_permiso_motivo_seccion.set("")
+        if hasattr(self, "_var_permiso_hora_seccion"):
+            self._var_permiso_hora_seccion.set(self._hora_actual_texto())
+        self._actualizar_tabla_permisos()
+        self._actualizar_permisos_rapidos()
+        self._aviso_temporal(
+            "Permisos",
+            f"Se generaron {creados} permisos para la sección {seccion}.",
+            COLORES["exito"],
+        )
+
+    def _aplicar_restricciones_rol(self):
+        """El rol PROFESOR/COORDINADOR solo puede imprimir/consultar reportes y validar
+        permisos; no puede crear, editar ni eliminar estudiantes."""
+        if self._rol_actual == "ADMIN":
+            return
+
+        for widget in (
+            self._btn_agregar_estudiante,
+            self._btn_eliminar_estudiante,
+            self._btn_cancelar_edicion,
+        ):
+            widget.config(state="disabled")
+
+        for entrada in getattr(self, "_entradas_estudiante", []):
+            entrada.config(state="disabled")
+        self._combo_seccion.config(state="disabled")
+
+        aviso = tk.Label(
+            self._tab_estudiantes,
+            text="Modo consulta: tu rol (Profesor/Coordinador) puede ver estudiantes, pero no agregar, editar ni eliminar.",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["fondo"],
+            fg=COLORES["resalte"],
+        )
+        aviso.pack(before=self._tab_estudiantes.winfo_children()[0], anchor="w", padx=4, pady=(0, 6))
+
+    # ------------------------------------------------------------------
     # Validación y lógica de registro
     # ------------------------------------------------------------------
     def _validar_numerico(self, texto: str) -> bool:
@@ -1570,13 +2358,30 @@ class ControlAsistenciaApp(tk.Tk):
         local, dominio = correo.rsplit("@", 1)
         return bool(local) and "." in dominio and not dominio.startswith(".")
 
+    def _leer_config_correo_local(self) -> dict:
+        if not CORREO_CONFIG_PATH.exists():
+            return {}
+
+        valores = {}
+        try:
+            for linea in CORREO_CONFIG_PATH.read_text(encoding="utf-8").splitlines():
+                limpia = linea.strip()
+                if not limpia or limpia.startswith("#") or "=" not in limpia:
+                    continue
+                clave, valor = limpia.split("=", 1)
+                valores[clave.strip()] = valor.strip().strip('"').strip("'")
+        except OSError:
+            return {}
+        return valores
+
     def _cargar_config_correo(self) -> dict:
-        host = os.getenv("ASISTENCIA_SMTP_HOST", "").strip()
-        usuario = os.getenv("ASISTENCIA_SMTP_USER", "").strip()
-        contrasena = os.getenv("ASISTENCIA_SMTP_PASSWORD", "").strip()
-        puerto = os.getenv("ASISTENCIA_SMTP_PORT", "587").strip()
-        correo_origen = os.getenv("ASISTENCIA_SMTP_FROM", usuario).strip()
-        tls = os.getenv("ASISTENCIA_SMTP_TLS", "1").strip().lower() not in {"0", "false", "no"}
+        archivo = self._leer_config_correo_local()
+        host = os.getenv("ASISTENCIA_SMTP_HOST", archivo.get("ASISTENCIA_SMTP_HOST", "")).strip()
+        usuario = os.getenv("ASISTENCIA_SMTP_USER", archivo.get("ASISTENCIA_SMTP_USER", "")).strip()
+        contrasena = os.getenv("ASISTENCIA_SMTP_PASSWORD", archivo.get("ASISTENCIA_SMTP_PASSWORD", "")).strip()
+        puerto = os.getenv("ASISTENCIA_SMTP_PORT", archivo.get("ASISTENCIA_SMTP_PORT", "587")).strip()
+        correo_origen = os.getenv("ASISTENCIA_SMTP_FROM", archivo.get("ASISTENCIA_SMTP_FROM", usuario)).strip()
+        tls = os.getenv("ASISTENCIA_SMTP_TLS", archivo.get("ASISTENCIA_SMTP_TLS", "1")).strip().lower() not in {"0", "false", "no"}
 
         try:
             puerto_num = int(puerto)
@@ -1592,8 +2397,177 @@ class ControlAsistenciaApp(tk.Tk):
             "tls": tls,
         }
 
+    def _guardar_config_correo(self, valores: dict) -> bool:
+        lineas = [
+            "# Configuracion de correo para Island (generado desde la app).",
+            f"ASISTENCIA_SMTP_HOST={valores.get('host', '')}",
+            f"ASISTENCIA_SMTP_PORT={valores.get('port', '587')}",
+            f"ASISTENCIA_SMTP_TLS={'1' if valores.get('tls', True) else '0'}",
+            f"ASISTENCIA_SMTP_USER={valores.get('username', '')}",
+            f"ASISTENCIA_SMTP_PASSWORD={valores.get('password', '')}",
+            f"ASISTENCIA_SMTP_FROM={valores.get('from', valores.get('username', ''))}",
+            "",
+        ]
+        try:
+            CORREO_CONFIG_PATH.write_text("\n".join(lineas), encoding="utf-8")
+        except OSError as exc:
+            logger.error("No se pudo guardar correo_island.env: %s", exc)
+            return False
+        self._config_correo = self._cargar_config_correo()
+        return True
+
+    def _abrir_configuracion_correo(self):
+        actual = self._cargar_config_correo()
+
+        ventana = tk.Toplevel(self)
+        ventana.title("Configurar correo (alertas por Gmail)")
+        ventana.configure(bg=COLORES["panel"])
+        ventana.geometry("500x560")
+        ventana.transient(self)
+        ventana.grab_set()
+
+        cont = tk.Frame(ventana, bg=COLORES["panel"])
+        cont.pack(fill="both", expand=True)
+
+        tk.Label(
+            cont,
+            text="CONFIGURAR ENVÍO DE ALERTAS POR CORREO",
+            font=("Segoe UI", 11, "bold"),
+            bg=COLORES["panel"],
+            fg=COLORES["acento"],
+            wraplength=420,
+            justify="left",
+        ).pack(anchor="w", padx=20, pady=(18, 4))
+
+        tk.Label(
+            cont,
+            text=(
+                "Para Gmail: activa la verificación en dos pasos en tu cuenta y genera una "
+                "'contraseña de aplicación' en myaccount.google.com/apppasswords. Usa esa "
+                "contraseña aquí, no la de tu cuenta normal."
+            ),
+            font=("Segoe UI", 8),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+            wraplength=420,
+            justify="left",
+        ).pack(anchor="w", padx=20, pady=(0, 14))
+
+        variables = {
+            "host": tk.StringVar(value=actual.get("host") or "smtp.gmail.com"),
+            "port": tk.StringVar(value=str(actual.get("port") or 587)),
+            "username": tk.StringVar(value=actual.get("username") or ""),
+            "password": tk.StringVar(value=actual.get("password") or ""),
+            "from": tk.StringVar(value=actual.get("from") or ""),
+        }
+        var_tls = tk.BooleanVar(value=bool(actual.get("tls", True)))
+
+        def campo(etiqueta, variable, mostrar=None):
+            tk.Label(
+                cont, text=etiqueta, font=("Segoe UI", 9), bg=COLORES["panel"], fg=COLORES["texto_secundario"],
+            ).pack(anchor="w", padx=20)
+            entrada = tk.Entry(
+                cont, textvariable=variable, show=mostrar, font=("Segoe UI", 10),
+                bg=COLORES["entrada_fondo"], fg=COLORES["texto_primario"],
+                insertbackground=COLORES["acento"], relief="flat", bd=7,
+            )
+            entrada.pack(fill="x", padx=20, pady=(2, 10))
+            return entrada
+
+        campo("Servidor SMTP", variables["host"])
+        campo("Puerto (587 = STARTTLS, 465 = SSL)", variables["port"])
+        campo("Correo Gmail (usuario)", variables["username"])
+        campo("Contraseña de aplicación", variables["password"], mostrar="*")
+        campo("Correo remitente (From)", variables["from"])
+
+        tk.Checkbutton(
+            cont,
+            text="Usar STARTTLS (recomendado para el puerto 587)",
+            variable=var_tls,
+            font=("Segoe UI", 9),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+            selectcolor=COLORES["entrada_fondo"],
+            activebackground=COLORES["panel"],
+        ).pack(anchor="w", padx=20, pady=(0, 10))
+
+        lbl_estado = tk.Label(
+            cont, text="", font=("Segoe UI", 9), bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"], wraplength=420, justify="left",
+        )
+        lbl_estado.pack(anchor="w", padx=20, pady=(0, 6))
+
+        def recolectar() -> dict:
+            try:
+                puerto = int(variables["port"].get().strip() or "587")
+            except ValueError:
+                puerto = 587
+            return {
+                "host": variables["host"].get().strip(),
+                "port": puerto,
+                "username": variables["username"].get().strip(),
+                "password": variables["password"].get().strip(),
+                "from": variables["from"].get().strip() or variables["username"].get().strip(),
+                "tls": var_tls.get(),
+            }
+
+        def guardar():
+            valores = recolectar()
+            if not valores["host"] or not valores["username"] or not valores["password"]:
+                lbl_estado.config(text="Completa servidor, usuario y contraseña.", fg=COLORES["advertencia"])
+                return
+            if self._guardar_config_correo(valores):
+                lbl_estado.config(text="Configuración guardada correctamente.", fg=COLORES["exito"])
+            else:
+                lbl_estado.config(text="No se pudo guardar el archivo de configuración.", fg=COLORES["advertencia"])
+
+        def probar_en_hilo():
+            valores = recolectar()
+            mensaje = EmailMessage()
+            mensaje["Subject"] = f"{NOMBRE_SISTEMA} - Correo de prueba"
+            mensaje["From"] = f"{NOMBRE_SISTEMA} <{valores['from']}>"
+            mensaje["To"] = valores["from"]
+            mensaje.set_content(f"Este es un correo de prueba de {NOMBRE_SISTEMA}. Si lo recibes, la configuración SMTP funciona correctamente.")
+            try:
+                self._enviar_correo_smtp(valores, mensaje)
+                self.after(0, lambda: lbl_estado.config(text=f"Correo de prueba enviado a {valores['from']}.", fg=COLORES["exito"]))
+            except Exception as exc:
+                error = str(exc) or exc.__class__.__name__
+                logger.error("Fallo la prueba de correo: %s", error, exc_info=True)
+                self.after(0, lambda: lbl_estado.config(text=f"Error al enviar: {error}", fg=COLORES["advertencia"]))
+
+        def probar():
+            valores = recolectar()
+            if not valores["host"] or not valores["username"] or not valores["password"]:
+                lbl_estado.config(text="Completa servidor, usuario y contraseña antes de probar.", fg=COLORES["advertencia"])
+                return
+            lbl_estado.config(text="Enviando correo de prueba...", fg=COLORES["texto_secundario"])
+            threading.Thread(target=probar_en_hilo, daemon=True).start()
+
+        botones = tk.Frame(cont, bg=COLORES["panel"])
+        botones.pack(fill="x", padx=20, pady=(10, 18))
+
+        tk.Button(
+            botones, text="Guardar configuración", font=FUENTES["boton"], bg=COLORES["acento"], fg="#FFFFFF",
+            activebackground=COLORES["acento_hover"], activeforeground="#FFFFFF", relief="flat",
+            bd=0, padx=10, pady=10, cursor="hand2", command=guardar,
+        ).pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        tk.Button(
+            botones, text="Enviar prueba", font=("Segoe UI", 9, "bold"), bg=COLORES["tarjeta"],
+            fg=COLORES["resalte"], activebackground=COLORES["borde"], activeforeground=COLORES["resalte"],
+            relief="flat", bd=0, padx=10, pady=10, cursor="hand2", command=probar,
+        ).pack(side="left", fill="x", expand=True, padx=(6, 0))
+
     def _formatear_nombre_estudiante(self, estudiante: dict) -> str:
         return f"{estudiante.get('nombre', '')} {estudiante.get('apellido', '')}".strip()
+
+    def _obtener_carpeta_reportes(self) -> Path:
+        REPORTES_DIR.mkdir(parents=True, exist_ok=True)
+        return REPORTES_DIR
+
+    def _ruta_reporte(self, nombre_archivo: str) -> Path:
+        return self._obtener_carpeta_reportes() / nombre_archivo
 
     def _coincide_texto(self, consulta: str, *campos: object) -> bool:
         consulta = consulta.strip().lower()
@@ -1633,7 +2607,7 @@ class ControlAsistenciaApp(tk.Tk):
                 )
                 return
 
-            registro = self._repo.registrar_movimiento(id_estudiante)
+            registro = self._repo.registrar_movimiento(id_estudiante, self._usuario_actual or "")
 
             if registro is None:
                 self.after(0, lambda: self._on_error_registro("No se pudo guardar el movimiento."))
@@ -1656,12 +2630,14 @@ class ControlAsistenciaApp(tk.Tk):
         nombre = self._formatear_nombre_estudiante(estudiante)
         seccion = estudiante["codigo_seccion"]
         correo_encargado = str(estudiante.get("correo_encargado", "")).strip()
+        permiso_evidencia = str(registro.get("permiso_evidencia") or "NO APLICA")
 
         texto = (
             f"{icono} {tipo}\n"
             f"{nombre}\n"
             f"Sección: {seccion}  •  {registro['hora']}\n"
             f"Turno: {registro.get('turno', '')}  •  {alerta}\n"
+            f"Permiso: {permiso_evidencia}\n"
             f"Estado actual: {registro.get('estado_actual', '')}\n"
             f"Encargado: {correo_encargado or 'sin correo'}"
         )
@@ -1685,6 +2661,10 @@ class ControlAsistenciaApp(tk.Tk):
                     args=(estudiante, registro),
                     daemon=True,
                 ).start()
+            if hasattr(self, "_actualizar_tabla_permisos"):
+                self._actualizar_tabla_permisos()
+            if hasattr(self, "_actualizar_permisos_rapidos"):
+                self._actualizar_permisos_rapidos()
 
         self._limpiar_registro()
         self._actualizar_tabla_movimientos()
@@ -1696,19 +2676,25 @@ class ControlAsistenciaApp(tk.Tk):
     def _on_registro_bloqueado(self, estudiante: dict, registro: dict):
         self._qr_registration_busy = False
         nombre = f"{estudiante['nombre']} {estudiante['apellido']}"
+        requiere_permiso = registro.get("requiere_permiso")
+        titulo = "Requiere permiso" if requiere_permiso else "Registro no procesado"
         texto = (
-            f"Registro ya completado hoy\n"
+            f"{titulo}\n"
             f"{nombre}\n"
             f"Estado actual: {registro.get('estado_actual', 'FUERA')}\n"
             f"{registro.get('mensaje', '')}"
         )
         self._mostrar_resultado(texto, COLORES["resalte"])
-        self._aviso_temporal("Registro completado", texto, COLORES["resalte"])
+        self._aviso_temporal(titulo, texto, COLORES["resalte"], duracion_ms=5000)
         self._limpiar_registro()
         self._actualizar_tabla_movimientos()
         self._actualizar_estadisticas_basicas()
         self._actualizar_tabla_estadisticas()
         self._actualizar_tabla_registros()
+        if requiere_permiso and hasattr(self, "_actualizar_tabla_permisos"):
+            self._actualizar_tabla_permisos()
+        if hasattr(self, "_actualizar_permisos_rapidos"):
+            self._actualizar_permisos_rapidos()
 
     def _on_error_registro(self, mensaje: str):
         self._qr_registration_busy = False
@@ -1718,30 +2704,43 @@ class ControlAsistenciaApp(tk.Tk):
     def _enviar_alerta_correo_en_hilo(self, estudiante: dict, registro: dict):
         correo_destino = str(estudiante.get("correo_encargado", "")).strip()
         if not correo_destino:
+            logger.info("Alerta sin envío: el estudiante %s no tiene correo de encargado.", estudiante.get("id_estudiante"))
             return
 
-        config = self._config_correo
-        if not config["host"] or not config["from"]:
+        # Se relee la config cada vez por si se guardó desde el diálogo de Configurar correo.
+        config = self._cargar_config_correo()
+        self._config_correo = config
+
+        if not config["host"] or not config["username"] or not config["password"]:
+            logger.warning(
+                "Correo SMTP no configurado (host=%r, usuario=%r). No se notificó a %s.",
+                config["host"], config["username"], correo_destino,
+            )
             self.after(
                 0,
                 lambda: self._aviso_temporal(
                     "Correo no configurado",
-                    f"Se generó la alerta, pero falta configurar el servidor SMTP para notificar a {correo_destino}.",
+                    (
+                        f"{NOMBRE_SISTEMA} generó la alerta, pero falta configurar el correo SMTP "
+                        f"para notificar a {correo_destino}.\n\n"
+                        "Ve a 'Configurar correo' en la parte superior para conectar tu cuenta de Gmail."
+                    ),
                     COLORES["texto_secundario"],
-                    duracion_ms=4000,
+                    duracion_ms=5000,
                 ),
             )
             return
 
         mensaje = EmailMessage()
         nombre = self._formatear_nombre_estudiante(estudiante)
-        mensaje["Subject"] = f"Alerta de asistencia - {nombre}"
-        mensaje["From"] = config["from"]
+        mensaje["Subject"] = f"{NOMBRE_SISTEMA} - Alerta de asistencia"
+        mensaje["From"] = f"{NOMBRE_SISTEMA} <{config['from']}>"
         mensaje["To"] = correo_destino
         mensaje.set_content(
             "\n".join(
                 [
-                    "Se generó una alerta de asistencia.",
+                    f"{NOMBRE_SISTEMA}",
+                    "Alerta de asistencia",
                     "",
                     f"Estudiante: {nombre}",
                     f"Código: {estudiante.get('id_estudiante', '')}",
@@ -1756,32 +2755,52 @@ class ControlAsistenciaApp(tk.Tk):
         )
 
         try:
-            with smtplib.SMTP(config["host"], config["port"], timeout=15) as servidor:
-                if config["tls"]:
-                    servidor.starttls()
-                if config["username"]:
-                    servidor.login(config["username"], config["password"])
-                servidor.send_message(mensaje)
+            self._enviar_correo_smtp(config, mensaje)
+            logger.info("Correo de alerta enviado a %s (estudiante %s).", correo_destino, estudiante.get("id_estudiante"))
             self.after(
                 0,
                 lambda: self._aviso_temporal(
                     "Correo enviado",
-                    f"Se notificó a {correo_destino} sobre la alerta de {nombre}.",
+                    f"{NOMBRE_SISTEMA} notificó a {correo_destino} sobre la alerta de {nombre}.",
                     COLORES["exito"],
                     duracion_ms=3500,
                 ),
             )
         except Exception as exc:
-            error = str(exc)
+            error = str(exc) or exc.__class__.__name__
+            logger.error("No se pudo enviar el correo a %s: %s", correo_destino, error, exc_info=True)
             self.after(
                 0,
                 lambda: self._aviso_temporal(
                     "Correo no enviado",
-                    f"No se pudo notificar a {correo_destino}: {error}",
+                    f"No se pudo notificar a {correo_destino}:\n{error}",
                     COLORES["advertencia"],
-                    duracion_ms=4500,
+                    duracion_ms=5000,
                 ),
             )
+
+    def _enviar_correo_smtp(self, config: dict, mensaje: EmailMessage):
+        """Envía un mensaje ya construido usando la configuración SMTP dada.
+
+        Soporta el puerto 587 (STARTTLS, usado por Gmail/Outlook) y el 465
+        (SSL directo), y siempre valida el certificado con un contexto TLS.
+        """
+        contexto = ssl.create_default_context()
+        if int(config.get("port") or 0) == 465:
+            with smtplib.SMTP_SSL(config["host"], config["port"], timeout=15, context=contexto) as servidor:
+                if config["username"]:
+                    servidor.login(config["username"], config["password"])
+                servidor.send_message(mensaje)
+            return
+
+        with smtplib.SMTP(config["host"], config["port"], timeout=15) as servidor:
+            servidor.ehlo()
+            if config["tls"]:
+                servidor.starttls(context=contexto)
+                servidor.ehlo()
+            if config["username"]:
+                servidor.login(config["username"], config["password"])
+            servidor.send_message(mensaje)
 
     def _on_no_registrado(self, codigo: str):
         self._qr_registration_busy = False
@@ -2694,10 +3713,29 @@ class ControlAsistenciaApp(tk.Tk):
         for item in self._tabla.get_children():
             self._tabla.delete(item)
 
+        if not movimientos:
+            self._tabla.insert(
+                "",
+                "end",
+                values=(
+                    "",
+                    "Sin registros de entrada o salida hoy",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                ),
+                tags=("ALERTA",),
+            )
+            return
+
         for mov in movimientos:
             tipo = mov["tipo_evento"]
             alerta = mov.get("estado_alerta") or "NORMAL"
             estado_actual = "DENTRO" if tipo == "INGRESO" else "FUERA"
+            permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), alerta)
             self._tabla.insert(
                 "",
                 "end",
@@ -2708,6 +3746,7 @@ class ControlAsistenciaApp(tk.Tk):
                     str(mov["hora"])[:8],
                     tipo,
                     estado_actual,
+                    permiso,
                     alerta,
                 ),
                 tags=("ALERTA",) if alerta != "NORMAL" else (tipo,),
@@ -2765,6 +3804,14 @@ class ControlAsistenciaApp(tk.Tk):
         self._stat_ingresos.config(text=str(resumen["ingresos"]))
         self._stat_salidas.config(text=str(resumen["salidas"]))
         self._stat_presentes.config(text=str(resumen["presentes"]))
+        if hasattr(self, "_lbl_resumen_hoy"):
+            self._lbl_resumen_hoy.config(
+                text=(
+                    f"Entradas: {resumen['ingresos']}  |  "
+                    f"Salidas: {resumen['salidas']}  |  "
+                    f"Presentes: {resumen['presentes']}"
+                )
+            )
 
     def _actualizar_tabla_estadisticas(self):
         resumen = self._repo.obtener_estadisticas_generales()
@@ -2800,30 +3847,57 @@ class ControlAsistenciaApp(tk.Tk):
                 ),
             )
 
+        movimientos = self._obtener_reporte_filtrado() if hasattr(self, "_tabla_reporte_movimientos") else []
+        if hasattr(self, "_lbl_reporte_total"):
+            ingresos = sum(1 for mov in movimientos if mov["tipo_evento"] == "INGRESO")
+            salidas = sum(1 for mov in movimientos if mov["tipo_evento"] == "SALIDA")
+            alertas = sum(1 for mov in movimientos if (mov.get("estado_alerta") or "NORMAL") != "NORMAL")
+            self._lbl_reporte_total.config(text=str(len(movimientos)))
+            self._lbl_reporte_ingresos.config(text=str(ingresos))
+            self._lbl_reporte_salidas.config(text=str(salidas))
+            self._lbl_reporte_alertas.config(text=str(alertas))
+
         if hasattr(self, "_tabla_reporte_movimientos"):
             self._actualizar_estudiantes_reporte_seccion()
             for item in self._tabla_reporte_movimientos.get_children():
                 self._tabla_reporte_movimientos.delete(item)
-            for mov in self._obtener_reporte_filtrado():
-                tipo = mov["tipo_evento"]
-                alerta = mov.get("estado_alerta") or "NORMAL"
+            if not movimientos:
                 self._tabla_reporte_movimientos.insert(
                     "",
                     "end",
                     values=(
-                        mov["fecha"],
-                        str(mov["hora"])[:8],
-                        mov["id_estudiante"],
-                        mov["nombre_completo"],
-                        mov["codigo_seccion"],
-                        mov.get("turno", ""),
-                        "ENTRO" if tipo == "INGRESO" else "SALIO",
-                        "DENTRO" if tipo == "INGRESO" else "FUERA",
-                        alerta,
-                        mov.get("detalle_alerta", ""),
+                        "",
+                        "",
+                        "",
+                        "Sin movimientos para mostrar",
+                        "",
+                        "",
+                        "",
+                        "",
                     ),
-                    tags=("ALERTA",) if alerta != "NORMAL" else (tipo,),
+                    tags=("ALERTA",),
                 )
+                return
+
+            for mov in movimientos:
+                tipo = mov["tipo_evento"]
+                alerta = mov.get("estado_alerta") or "NORMAL"
+                permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), alerta)
+                self._tabla_reporte_movimientos.insert(
+                    "",
+                    "end",
+                values=(
+                    mov["fecha"],
+                    str(mov["hora"])[:8],
+                    mov["id_estudiante"],
+                    mov["nombre_completo"],
+                    mov["codigo_seccion"],
+                    "ENTRO" if tipo == "INGRESO" else "SALIO",
+                    permiso,
+                    alerta,
+                ),
+                tags=("ALERTA",) if alerta != "NORMAL" else (tipo,),
+            )
 
     def _seleccionar_reporte_seccion(self, seccion: str):
         self._filtro_reporte_seccion.set(seccion)
@@ -2836,6 +3910,33 @@ class ControlAsistenciaApp(tk.Tk):
         texto = "TODAS LAS SECCIONES" if seccion == TODAS else seccion
         self._lbl_reporte_seccion.config(text=f"Filtro: {texto}")
         self._actualizar_tabla_estadisticas()
+
+    def _previsualizar_reporte_actual(self):
+        movimientos = self._obtener_reporte_filtrado()
+        if not movimientos:
+            self._aviso_temporal("Vista previa", "No hay registros para previsualizar.", COLORES["advertencia"])
+            return
+
+        encabezados = ["Fecha", "Hora", "Código", "Nombre", "Sección", "Movimiento", "Permiso", "Alerta"]
+        filas = []
+        for mov in movimientos:
+            tipo = mov["tipo_evento"]
+            permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), mov.get("estado_alerta", ""))
+            filas.append(
+                [
+                    mov["fecha"],
+                    str(mov["hora"])[:5],
+                    mov["id_estudiante"],
+                    mov["nombre_completo"],
+                    mov["codigo_seccion"],
+                    "ENTRO" if tipo == "INGRESO" else "SALIO",
+                    permiso,
+                    mov.get("estado_alerta") or "NORMAL",
+                ]
+            )
+
+        titulo = f"{NOMBRE_SISTEMA} - Vista previa de entradas y salidas"
+        self._previsualizar_reporte(titulo, encabezados, filas, lambda: None)
 
     def _actualizar_estudiantes_reporte_seccion(self):
         if not hasattr(self, "_tabla_reporte_estudiantes_seccion"):
@@ -2966,6 +4067,7 @@ class ControlAsistenciaApp(tk.Tk):
         for mov in self._obtener_registros_estudiante_filtrados():
             tipo = mov["tipo_evento"]
             alerta = mov.get("estado_alerta") or "NORMAL"
+            permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), alerta)
             self._tabla_registros_historial.insert(
                 "",
                 "end",
@@ -2975,6 +4077,7 @@ class ControlAsistenciaApp(tk.Tk):
                     "ENTRO" if tipo == "INGRESO" else "SALIO",
                     "DENTRO" if tipo == "INGRESO" else "FUERA",
                     mov.get("turno", ""),
+                    permiso,
                     alerta,
                     mov.get("detalle_alerta", ""),
                 ),
@@ -2998,17 +4101,7 @@ class ControlAsistenciaApp(tk.Tk):
             return
 
         nombre_archivo = f"reporte_asistencia_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-        ruta = filedialog.asksaveasfilename(
-            title="Guardar reporte de asistencia",
-            defaultextension=".csv",
-            initialfile=nombre_archivo,
-            filetypes=(
-                ("Hoja de cálculo CSV", "*.csv"),
-                ("Todos los archivos", "*.*"),
-            ),
-        )
-        if not ruta:
-            return
+        ruta = self._ruta_reporte(nombre_archivo)
 
         encabezados = [
             "Fecha",
@@ -3016,9 +4109,11 @@ class ControlAsistenciaApp(tk.Tk):
             "Codigo",
             "Nombre completo",
             "Seccion",
+            "Correo encargado",
             "Turno",
             "Movimiento",
             "Estado",
+            "Permiso",
             "Alerta",
             "Detalle",
         ]
@@ -3029,6 +4124,7 @@ class ControlAsistenciaApp(tk.Tk):
                 escritor.writerow(encabezados)
                 for mov in movimientos:
                     tipo = mov["tipo_evento"]
+                    permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), mov.get("estado_alerta", ""))
                     escritor.writerow(
                         [
                             mov["fecha"],
@@ -3036,9 +4132,11 @@ class ControlAsistenciaApp(tk.Tk):
                             mov["id_estudiante"],
                             mov["nombre_completo"],
                             mov["codigo_seccion"],
+                            mov.get("correo_encargado", ""),
                             mov.get("turno", ""),
                             "ENTRO" if tipo == "INGRESO" else "SALIO",
                             "DENTRO" if tipo == "INGRESO" else "FUERA",
+                            permiso,
                             mov.get("estado_alerta") or "NORMAL",
                             mov.get("detalle_alerta", ""),
                         ]
@@ -3048,8 +4146,8 @@ class ControlAsistenciaApp(tk.Tk):
             return
 
         self._aviso_temporal(
-            "Exportar reporte",
-            f"Reporte exportado correctamente.\n\nRegistros: {len(movimientos)}\nArchivo: {ruta}",
+            "Exportar Excel",
+            f"Hoja CSV para Excel generada en reportes.\n\nRegistros: {len(movimientos)}\nArchivo: {ruta}",
             COLORES["exito"],
         )
 
@@ -3059,22 +4157,11 @@ class ControlAsistenciaApp(tk.Tk):
             self._aviso_temporal("Imprimir PDF", "No hay registros para imprimir.", COLORES["advertencia"])
             return
 
-        nombre_archivo = f"reporte_asistencia_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-        ruta = filedialog.asksaveasfilename(
-            title="Guardar reporte en PDF",
-            defaultextension=".pdf",
-            initialfile=nombre_archivo,
-            filetypes=(
-                ("Documento PDF", "*.pdf"),
-                ("Todos los archivos", "*.*"),
-            ),
-        )
-        if not ruta:
-            return
-
+        encabezados = ["Fecha", "Hora", "Codigo", "Nombre", "Secc.", "Correo", "Mov.", "Estado", "Permiso", "Alerta"]
         filas = []
         for mov in movimientos:
             tipo = mov["tipo_evento"]
+            permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), mov.get("estado_alerta", ""))
             filas.append(
                 [
                     mov["fecha"],
@@ -3082,28 +4169,31 @@ class ControlAsistenciaApp(tk.Tk):
                     mov["id_estudiante"],
                     mov["nombre_completo"],
                     mov["codigo_seccion"],
+                    mov.get("correo_encargado", ""),
                     "ENTRO" if tipo == "INGRESO" else "SALIO",
                     "DENTRO" if tipo == "INGRESO" else "FUERA",
+                    permiso,
                     mov.get("estado_alerta") or "NORMAL",
                 ]
             )
 
-        try:
-            self._crear_pdf_reporte(
-                ruta,
-                "Reporte completo de asistencia",
-                ["Fecha", "Hora", "Codigo", "Nombre", "Secc.", "Mov.", "Estado", "Alerta"],
-                filas,
-            )
-        except OSError as exc:
-            self._aviso_temporal("Imprimir PDF", f"No se pudo guardar el PDF:\n{exc}", COLORES["advertencia"])
-            return
+        titulo = f"{NOMBRE_SISTEMA} - Reporte completo de asistencia"
 
-        self._aviso_temporal(
-            "Imprimir PDF",
-            f"PDF generado correctamente.\n\nRegistros: {len(movimientos)}\nArchivo: {ruta}",
-            COLORES["exito"],
-        )
+        def confirmar_impresion():
+            nombre_archivo = f"reporte_asistencia_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+            ruta = self._ruta_reporte(nombre_archivo)
+            try:
+                self._crear_pdf_reporte(ruta, titulo, encabezados, filas)
+            except OSError as exc:
+                self._aviso_temporal("Imprimir PDF", f"No se pudo guardar el PDF:\n{exc}", COLORES["advertencia"])
+                return
+            self._aviso_temporal(
+                "Exportar PDF",
+                f"PDF generado en reportes.\n\nRegistros: {len(movimientos)}\nArchivo: {ruta}",
+                COLORES["exito"],
+            )
+
+        self._previsualizar_reporte(titulo, encabezados, filas, confirmar_impresion)
 
     def _exportar_registros_estudiante_csv(self):
         movimientos = self._obtener_registros_estudiante_filtrados()
@@ -3113,21 +4203,15 @@ class ControlAsistenciaApp(tk.Tk):
 
         codigo = str(movimientos[0]["id_estudiante"])
         nombre_archivo = f"registros_estudiante_{codigo}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-        ruta = filedialog.asksaveasfilename(
-            title="Guardar registros del estudiante",
-            defaultextension=".csv",
-            initialfile=nombre_archivo,
-            filetypes=(("Hoja de cálculo CSV", "*.csv"), ("Todos los archivos", "*.*")),
-        )
-        if not ruta:
-            return
+        ruta = self._ruta_reporte(nombre_archivo)
 
         try:
             with open(ruta, "w", newline="", encoding="utf-8-sig") as archivo:
                 escritor = csv.writer(archivo)
-                escritor.writerow(["Fecha", "Hora", "Codigo", "Nombre completo", "Seccion", "Movimiento", "Estado", "Turno", "Alerta", "Detalle"])
+                escritor.writerow(["Fecha", "Hora", "Codigo", "Nombre completo", "Seccion", "Correo encargado", "Movimiento", "Estado", "Turno", "Permiso", "Alerta", "Detalle"])
                 for mov in movimientos:
                     tipo = mov["tipo_evento"]
+                    permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), mov.get("estado_alerta", ""))
                     escritor.writerow(
                         [
                             mov["fecha"],
@@ -3135,9 +4219,11 @@ class ControlAsistenciaApp(tk.Tk):
                             mov["id_estudiante"],
                             mov["nombre_completo"],
                             mov["codigo_seccion"],
+                            mov.get("correo_encargado", ""),
                             "ENTRO" if tipo == "INGRESO" else "SALIO",
                             "DENTRO" if tipo == "INGRESO" else "FUERA",
                             mov.get("turno", ""),
+                            permiso,
                             mov.get("estado_alerta") or "NORMAL",
                             mov.get("detalle_alerta", ""),
                         ]
@@ -3146,7 +4232,7 @@ class ControlAsistenciaApp(tk.Tk):
             self._aviso_temporal("Registros", f"No se pudo guardar el archivo:\n{exc}", COLORES["advertencia"])
             return
 
-        self._aviso_temporal("Registros", f"Registros exportados correctamente.\nArchivo: {ruta}", COLORES["exito"])
+        self._aviso_temporal("Registros", f"Hoja CSV para Excel generada en reportes.\nArchivo: {ruta}", COLORES["exito"])
 
     def _exportar_registros_estudiante_pdf(self):
         movimientos = self._obtener_registros_estudiante_filtrados()
@@ -3156,19 +4242,12 @@ class ControlAsistenciaApp(tk.Tk):
 
         codigo = str(movimientos[0]["id_estudiante"])
         nombre = movimientos[0]["nombre_completo"]
-        nombre_archivo = f"registros_estudiante_{codigo}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-        ruta = filedialog.asksaveasfilename(
-            title="Guardar registros del estudiante en PDF",
-            defaultextension=".pdf",
-            initialfile=nombre_archivo,
-            filetypes=(("Documento PDF", "*.pdf"), ("Todos los archivos", "*.*")),
-        )
-        if not ruta:
-            return
+        encabezados = ["Fecha", "Hora", "Codigo", "Nombre", "Secc.", "Correo", "Mov.", "Estado", "Permiso", "Alerta"]
 
         filas = []
         for mov in movimientos:
             tipo = mov["tipo_evento"]
+            permiso = self._obtener_texto_permiso(mov.get("detalle_alerta", ""), mov.get("estado_alerta", ""))
             filas.append(
                 [
                     mov["fecha"],
@@ -3176,24 +4255,121 @@ class ControlAsistenciaApp(tk.Tk):
                     mov["id_estudiante"],
                     mov["nombre_completo"],
                     mov["codigo_seccion"],
+                    mov.get("correo_encargado", ""),
                     "ENTRO" if tipo == "INGRESO" else "SALIO",
                     "DENTRO" if tipo == "INGRESO" else "FUERA",
+                    permiso,
                     mov.get("estado_alerta") or "NORMAL",
                 ]
             )
 
-        try:
-            self._crear_pdf_reporte(
-                ruta,
-                f"Registros de {codigo} - {nombre}",
-                ["Fecha", "Hora", "Codigo", "Nombre", "Secc.", "Mov.", "Estado", "Alerta"],
-                filas,
-            )
-        except OSError as exc:
-            self._aviso_temporal("Registros", f"No se pudo guardar el PDF:\n{exc}", COLORES["advertencia"])
-            return
+        titulo = f"{NOMBRE_SISTEMA} - Registros de {codigo} - {nombre}"
 
-        self._aviso_temporal("Registros", f"PDF generado correctamente.\nArchivo: {ruta}", COLORES["exito"])
+        def confirmar_impresion():
+            nombre_archivo = f"registros_estudiante_{codigo}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+            ruta = self._ruta_reporte(nombre_archivo)
+            try:
+                self._crear_pdf_reporte(ruta, titulo, encabezados, filas)
+            except OSError as exc:
+                self._aviso_temporal("Registros", f"No se pudo guardar el PDF:\n{exc}", COLORES["advertencia"])
+                return
+            self._aviso_temporal("Registros", f"PDF generado en reportes.\nArchivo: {ruta}", COLORES["exito"])
+
+        self._previsualizar_reporte(titulo, encabezados, filas, confirmar_impresion)
+
+    def _previsualizar_reporte(self, titulo: str, encabezados: list[str], filas: list[list[object]], on_confirmar):
+        """Muestra una previsualización del reporte antes de generarlo/imprimirlo en PDF."""
+        ventana = tk.Toplevel(self)
+        ventana.title(f"Previsualización - {titulo}")
+        ventana.configure(bg=COLORES["panel"])
+        ventana.geometry("960x560")
+        ventana.transient(self)
+        ventana.grab_set()
+
+        cabecera = tk.Frame(ventana, bg=COLORES["panel"])
+        cabecera.pack(fill="x", padx=18, pady=(16, 8))
+
+        tk.Label(
+            cabecera,
+            text="VISTA PREVIA DE IMPRESIÓN",
+            font=("Segoe UI", 9, "bold"),
+            bg=COLORES["panel"],
+            fg=COLORES["acento"],
+        ).pack(anchor="w")
+
+        tk.Label(
+            cabecera,
+            text=titulo,
+            font=("Segoe UI", 13, "bold"),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_primario"],
+            wraplength=900,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 2))
+
+        resumen = tk.Frame(ventana, bg=COLORES["panel"])
+        resumen.pack(fill="x", padx=18, pady=(0, 12))
+
+        total = len(filas)
+        ingresos = sum(1 for fila in filas if len(fila) > 5 and str(fila[5]) == "ENTRO")
+        salidas = sum(1 for fila in filas if len(fila) > 5 and str(fila[5]) == "SALIO")
+        alertas = sum(1 for fila in filas if len(fila) > 6 and str(fila[6]) != "NORMAL")
+
+        self._crear_chip_resumen(resumen, "Registros", str(total), COLORES["acento"])
+        self._crear_chip_resumen(resumen, "Entradas", str(ingresos), COLORES["exito"])
+        self._crear_chip_resumen(resumen, "Salidas", str(salidas), COLORES["advertencia"])
+        self._crear_chip_resumen(resumen, "Alertas", str(alertas), COLORES["resalte"])
+
+        tk.Label(
+            ventana,
+            text=f"Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
+            font=("Segoe UI", 9),
+            bg=COLORES["panel"],
+            fg=COLORES["texto_secundario"],
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+
+        contenedor = tk.Frame(ventana, bg=COLORES["panel"])
+        contenedor.pack(fill="both", expand=True, padx=18)
+
+        columnas = tuple(f"c{idx}" for idx in range(len(encabezados)))
+        tabla = ttk.Treeview(contenedor, columns=columnas, show="headings", style="Custom.Treeview")
+        for idx, encabezado in enumerate(encabezados):
+            tabla.heading(columnas[idx], text=encabezado)
+            tabla.column(columnas[idx], width=max(72, 860 // max(1, len(encabezados))), anchor="center" if idx not in (3,) else "w")
+
+        for fila in filas:
+            tabla.insert("", "end", values=fila)
+
+        scroll_y = ttk.Scrollbar(contenedor, orient="vertical", command=tabla.yview, style="Custom.Vertical.TScrollbar")
+        scroll_x = ttk.Scrollbar(contenedor, orient="horizontal", command=tabla.xview)
+        tabla.configure(yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
+        tabla.pack(side="top", fill="both", expand=True)
+        scroll_y.pack(side="right", fill="y")
+        scroll_x.pack(side="bottom", fill="x")
+
+        botones = tk.Frame(ventana, bg=COLORES["panel"])
+        botones.pack(fill="x", padx=18, pady=14)
+
+        accion_principal = "IMPRIMIR / GUARDAR PDF" if on_confirmar is not None else "CERRAR"
+
+        def confirmar():
+            if on_confirmar is None:
+                ventana.destroy()
+                return
+            ventana.destroy()
+            on_confirmar()
+
+        tk.Button(
+            botones, text="CANCELAR", font=("Segoe UI", 9, "bold"), bg=COLORES["tarjeta"],
+            fg=COLORES["texto_secundario"], activebackground=COLORES["borde"], activeforeground=COLORES["texto_primario"],
+            relief="flat", bd=0, padx=14, pady=9, cursor="hand2", command=ventana.destroy,
+        ).pack(side="right", padx=(8, 0))
+
+        tk.Button(
+            botones, text=accion_principal, font=FUENTES["boton"], bg=COLORES["acento"], fg="#FFFFFF",
+            activebackground=COLORES["acento_hover"], activeforeground="#FFFFFF", relief="flat", bd=0,
+            padx=14, pady=9, cursor="hand2", command=confirmar,
+        ).pack(side="right")
 
     def _crear_pdf_reporte(self, ruta: str, titulo: str, encabezados: list[str], filas: list[list[object]]):
         ancho_pagina = 842
@@ -3202,7 +4378,10 @@ class ControlAsistenciaApp(tk.Tk):
         y_inicio = 540
         alto_linea = 16
         filas_por_pagina = 27
-        anchos = [62, 42, 65, 210, 48, 58, 60, 140]
+        anchos = [56, 38, 56, 150, 44, 150, 48, 54, 130]
+        if len(encabezados) != len(anchos):
+            ancho_util = ancho_pagina - (margen_x * 2)
+            anchos = [max(42, ancho_util // max(1, len(encabezados)))] * len(encabezados)
         paginas = max(1, math.ceil(len(filas) / filas_por_pagina))
 
         def escapar_pdf(texto: object) -> str:
@@ -3228,7 +4407,7 @@ class ControlAsistenciaApp(tk.Tk):
             bloque = filas[inicio : inicio + filas_por_pagina]
             contenido = []
             contenido.append(linea_texto(margen_x, 565, titulo, 14, True))
-            contenido.append(linea_texto(margen_x, 548, f"Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}    Pagina {pagina + 1} de {paginas}", 8))
+            contenido.append(linea_texto(margen_x, 548, f"{NOMBRE_SISTEMA} | Generado: {datetime.now().strftime('%d/%m/%Y %H:%M')}    Pagina {pagina + 1} de {paginas}", 8))
             x = margen_x
             for idx, encabezado in enumerate(encabezados):
                 contenido.append(linea_texto(x, y_inicio - 24, encabezado, 8, True))
@@ -3237,7 +4416,7 @@ class ControlAsistenciaApp(tk.Tk):
             for fila in bloque:
                 x = margen_x
                 for idx, valor in enumerate(fila):
-                    limite = 34 if idx == 3 else 20
+                    limite = 24 if idx in {3, 5} else 18
                     contenido.append(linea_texto(x, y, str(valor)[:limite], 7))
                     x += anchos[idx]
                 y -= alto_linea
